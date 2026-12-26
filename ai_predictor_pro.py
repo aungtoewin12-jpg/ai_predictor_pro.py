@@ -38,10 +38,16 @@ if not api_token:
 
 @st.cache_data(ttl=1800)
 def fetch_league_data(league_code, token):
-    """Standings (အသင်းအချက်အလက်) နှင့် Upcoming Matches (ကန်မည့်ပွဲစဉ်များ) ကို တစ်ပြိုင်နက် လှမ်းယူခြင်း"""
+    """Standings နှင့် Upcoming Matches ကို API မှ လှမ်းယူခြင်း"""
     if not token or league_code == "MANUAL":
         return {}, [], ""
     
+    # URL ပြတ်တောက်မှု မရှိစေရန် အပိုင်းခွဲ၍ တည်ဆောက်ခြင်း
+    base_domain = "https://" + "api." + "football-data.org"
+    api_path = "/v4/competitions/" + str(league_code)
+    standings_url = base_domain + api_path + "/standings"
+    matches_url = base_domain + api_path + "/matches"
+
     headers = {"X-Auth-Token": token}
     stats = {}
     matches = []
@@ -49,7 +55,7 @@ def fetch_league_data(league_code, token):
 
     # ၁။ Standings မှ ဂိုးပျမ်းမျှနှင့် Form ယူခြင်း
     try:
-        r_st = requests.get(f"https://football-data.org{league_code}/standings", headers=headers, timeout=10)
+        r_st = requests.get(standings_url, headers=headers, timeout=10)
         if r_st.status_code == 200:
             data = r_st.json()
             for st_group in data.get("standings", []):
@@ -74,15 +80,14 @@ def fetch_league_data(league_code, token):
     # ၂။ ကန်မည့် ပွဲစဉ်များ (SCHEDULED / TIMED) ယူခြင်း
     try:
         r_mt = requests.get(
-            f"https://football-data.org{league_code}/matches",
-
+            matches_url,
             headers=headers,
             params={"status": "SCHEDULED,TIMED"},
             timeout=10
         )
         if r_mt.status_code == 200:
             m_data = r_mt.json().get("matches", [])
-            for m in m_data[:25]:  # လာမည့် ၂၅ ပွဲစာ ယူမည်
+            for m in m_data[:25]:
                 utc_date = m.get("utcDate", "")[:16].replace("T", " ")
                 h_team = m["homeTeam"]["name"]
                 a_team = m["awayTeam"]["name"]
@@ -99,6 +104,7 @@ def fetch_league_data(league_code, token):
             err_msg = f"Matches Error: {e}"
 
     return stats, matches, err_msg
+
 
 # =====================================================================
 # CORE AI ENGINE FUNCTIONS (4 PILLARS)
