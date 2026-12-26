@@ -96,7 +96,6 @@ def fetch_league_data(league_code, token):
                     "away": a_team,
                     "date": utc_date
                 })
-                # Standings ထဲ မပါသေးသော အသင်းဖြစ်ပါက Default stats ဖြည့်ပေးခြင်း
                 if h_team not in stats:
                     stats[h_team] = {"gf": 1.45, "ga": 1.35, "form": 50}
                 if a_team not in stats:
@@ -236,3 +235,4 @@ with tab_pred:
     l_code = LEAGUES[selected_lg]
     api_teams, upcoming_matches, api_warn = fetch_league_data(l_code, api_token)
 
+    if l_code != "MANUAL" and not api_token:
