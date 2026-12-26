@@ -6,22 +6,11 @@ import pandas as pd
 import streamlit as st
 from scipy.stats import poisson
 
-# =====================================================================
-# PAGE CONFIG & HEADER
-# =====================================================================
 st.set_page_config(page_title="AI Football Predictor (MM Odds Edition)", page_icon="⚽", layout="wide")
 st.title("⚽ AI Football Predictor (မြန်မာကြေး & ဂိုးပေါင်း ခွဲခြမ်းစိတ်ဖြာမှု)")
 st.caption("Dixon-Coles Goal Model • မြန်မာကြေး နှိုင်းယှဉ်ချက် • အိမ်ကွင်း/အဝေးကွင်း အနိုင်အရှုံး & ဂိုးပေါ်/ဂိုးအောက်")
 
-# =====================================================================
-# MYANMAR ODDS PARSER & EVALUATOR (မြန်မာကြေး တွက်ချက်စနစ်)
-# =====================================================================
 def parse_mm_odds(mm_str):
-    """
-    မြန်မာကြေး (ဥပမာ '1-50', '2+30', '0=50', '1=', '2') ကို ဂိုးကွာဟချက် (Goal Line) အဖြစ် ပြောင်းလဲခြင်း
-    - (အရှုံးပေး) = အပေါ်ကြေးအသင်းက အနိုင်ရပြီး ကြေးပေးရမည်
-    + (အနိုင်ပေး) = အပေါ်ကြေးအသင်းက ဂိုးပြတ်မှ အပြည့်စားရမည်
-    """
     s = str(mm_str).strip().replace(" ", "")
     if not s:
         return 0.0
@@ -42,7 +31,6 @@ def parse_mm_odds(mm_str):
         return base + (pct * 0.5)
 
 def format_fair_mm(goal_diff):
-    """AI တွက်ချက်မှုမှ ထွက်လာသော Fair Goal Difference ကို မြန်မာကြေး ပုံစံပြောင်းပြခြင်း"""
     abs_d = abs(goal_diff)
     base = int(round(abs_d))
     rem = abs_d - base
@@ -55,7 +43,6 @@ def format_fair_mm(goal_diff):
         return f"{base}+{pct}"
 
 def evaluate_mm_handicap(matrix, fav_side, mm_line_str):
-    """မြန်မာကြေးအရ အပေါ်ကြေး (Fav) နှင့် အောက်ကြေး (Dog) နိုင်ခြေ တွက်ချက်ခြင်း"""
     line = parse_mm_odds(mm_line_str)
     fav_win_p = 0.0
     dog_win_p = 0.0
@@ -80,7 +67,6 @@ def evaluate_mm_handicap(matrix, fav_side, mm_line_str):
     return round(fav_win_p * 100, 1), round(dog_win_p * 100, 1), line
 
 def evaluate_mm_ou(matrix, ou_line_str):
-    """မြန်မာ ဂိုးပေါင်းကြေး (ဥပမာ 3-50, 2+80) အရ ဂိုးပေါ် (Over) နှင့် ဂိုးအောက် (Under) တွက်ချက်ခြင်း"""
     line = parse_mm_odds(ou_line_str)
     over_p = 0.0
     under_p = 0.0
@@ -104,9 +90,6 @@ def evaluate_mm_ou(matrix, ou_line_str):
                 under_p += p
     return round(over_p * 100, 1), round(under_p * 100, 1), line
 
-# =====================================================================
-# API DATA FETCHER
-# =====================================================================
 LEAGUES = {
     "Premier League (PL)": "PL",
     "La Liga (PD)": "PD",
@@ -211,14 +194,13 @@ def run_mm_model(hd, ad, w, fav_side, mm_hdp, mm_ou):
     pd_p = np.sum(np.diag(mat)) * 100
     pa = np.sum(np.triu(mat, 1)) * 100
 
-    # Fair AI Line vs Bookie MM Line
     goal_diff = lh - la
     ai_fav = "Home (အိမ်ကွင်း)" if goal_diff >= 0 else "Away (အဝေးကွင်း)"
     fair_mm_str = format_fair_mm(goal_diff)
     fair_ou_str = format_fair_mm(lh + la)
 
-    fav_p, dog_p, bookie_hdp_val = evaluate_mm_handicap(mat, fav_side, mm_hdp)
-    over_p, under_p, bookie_ou_val = evaluate_mm_ou(mat, mm_ou)
+    fav_p, dog_p, _ = evaluate_mm_handicap(mat, fav_side, mm_hdp)
+    over_p, under_p, _ = evaluate_mm_ou(mat, mm_ou)
 
     f_idxs = np.argsort(mat.ravel())[::-1][:3]
     scores = [f"{divmod(idx, 9)[0]}-{divmod(idx, 9)[1]}" for idx in f_idxs]
@@ -232,9 +214,6 @@ def run_mm_model(hd, ad, w, fav_side, mm_hdp, mm_ou):
         "scores": scores, "mat": mat
     }
 
-# =====================================================================
-# SIDEBAR & MAIN TABS
-# =====================================================================
 st.sidebar.header("⚙️ Model Feature Weights")
 w_xg = st.sidebar.slider("xG Weight", 0.0, 1.0, 0.65, 0.05)
 w_form = st.sidebar.slider("Recent Form Impact", 0.0, 0.5, 0.20, 0.05)
@@ -259,3 +238,25 @@ with tab1:
         labels = [m["label"] for m in up_matches]
         sel_m = st.selectbox("2️⃣ ကန်မည့် ပွဲစဉ်ရွေးချယ်ပါ (Upcoming Match)", labels)
         chosen = next((m for m in up_matches if m["label"] == sel_m), up_matches[0])
+        def_h, def_a = chosen["home"], chosen["away"]
+
+    t_list = sorted(list(api_teams.keys()))
+    st.divider()
+
+    ch, ca = st.columns(2)
+    with ch:
+        st.subheader("🏠 အိမ်ကွင်းအသင်း (Home Team)")
+        if t_list:
+            hi = t_list.index(def_h) if def_h in t_list else 0
+            hn = st.selectbox("Home Team", t_list, index=hi, key=f"hs_{l_code}_{def_h}")
+            dgf, dga, dfm = api_teams[hn]["gf"], api_teams[hn]["ga"], api_teams[hn]["form"]
+        else:
+            hn = st.text_input("Home Team", def_h)
+            dgf, dga, dfm = 1.80, 1.10, 65
+        hgf = st.number_input("သွင်းဂိုးပျမ်းမျှ (Goals For)", 0.0, 5.0, float(dgf), 0.05, key=f"hgf_{hn}")
+        hga = st.number_input("ပေးဂိုးပျမ်းမျှ (Goals Against)", 0.0, 5.0, float(dga), 0.05, key=f"hga_{hn}")
+        hxg = st.number_input("Home xG (Optional)", 0.0, 5.0, float(dgf), 0.05, key=f"hxg_{hn}")
+        hxga = st.number_input("Home xGA (Optional)", 0.0, 5.0, float(dga), 0.05, key=f"hxga_{hn}")
+        hfm = st.slider("လက်ရှိခြေစွမ်း (Form %)", 0, 100, int(dfm), key=f"hfm_{hn}")
+        hh2h = st.slider("ထိပ်တိုက်တွေ့ဆုံမှု အားသာချက် (H2H %)", -50, 50, 0, key=f"hh2h_{hn}")
+        hatt = st.checkbox(f"{hn}: အဓိက တိုက်စစ်မှူး မပါနိုင် (-15%)", key=f"hatt_{hn}")
