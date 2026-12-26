@@ -13,7 +13,7 @@ st.title("⚽ AI Football Predictor & Diagnosis System")
 st.caption("1. Dixon-Coles Goal Modeling • 2. Feature Engineering • 3. Odds Anomaly Detection • 4. Post-Match Diagnosis")
 
 # =====================================================================
-# API DATA FETCHER (Standings + Upcoming Matches from football-data.org)
+# API DATA FETCHER (Rate-Limit Safe & Fallback Protected)
 # =====================================================================
 LEAGUES = {
     "Premier League (PL)": "PL",
@@ -36,13 +36,11 @@ except Exception:
 if not api_token:
     api_token = os.environ.get("FOOTBALL_DATA_TOKEN", "")
 
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=3600, show_spinner="API မှ ပွဲစဉ်နှင့် အသင်းအချက်အလက်များ ယူနေပါသည်...")
 def fetch_league_data(league_code, token):
-    """Standings နှင့် Upcoming Matches ကို API မှ စနစ်တကျ လှမ်းယူခြင်း"""
     if not token or league_code == "MANUAL":
         return {}, [], ""
     
-    # စာလုံးပေါင်း လုံးဝ မမှားစေရန် Character list မှတစ်ဆင့် URL တည်ဆောက်ခြင်း
     host = "".join(["api.", "football-data", ".org"])
     standings_url = f"https://{host}/v4/competitions/{league_code.strip()}/standings"
     matches_url = f"https://{host}/v4/competitions/{league_code.strip()}/matches"
@@ -50,7 +48,7 @@ def fetch_league_data(league_code, token):
     headers = {"X-Auth-Token": token.strip()}
     stats = {}
     matches = []
-    err_msg = ""
+    warn_msg = ""
 
     # ၁။ Standings မှ ဂိုးပျမ်းမျှနှင့် Form ယူခြင်း
     try:
@@ -71,10 +69,12 @@ def fetch_league_data(league_code, token):
                             "ga": round(row.get("goalsAgainst", 0) / played, 2),
                             "form": form_rating
                         }
+        elif r_st.status_code == 429:
+            warn_msg = "⏳ API Rate Limit ပြည့်သွားပါသဖြင့် ၁ မိနစ်ခန့် စောင့်ပြီးမှ လိဂ်ပြောင်းရွေးပါ (လက်ရှိ Default ဂိုးနှုန်းဖြင့် ဆက်လက်တွက်ချက်ပေးထားပါသည်)။"
         else:
-            err_msg = f"Standings API Error {r_st.status_code} ({standings_url}): {r_st.text}"
+            warn_msg = f"Standings Notice ({r_st.status_code}): Default ဂိုးနှုန်းဖြင့် ဆက်လက်တွက်ချက်ပေးထားပါသည်။"
     except Exception as e:
-        err_msg = f"Connection Error: {e}"
+        warn_msg = f"Network Notice: {e}"
 
     # ၂။ ကန်မည့် ပွဲစဉ်များ (SCHEDULED / TIMED) ယူခြင်း
     try:
@@ -96,15 +96,18 @@ def fetch_league_data(league_code, token):
                     "away": a_team,
                     "date": utc_date
                 })
-        elif not err_msg:
-            err_msg = f"Matches API Error {r_mt.status_code}: {r_mt.text}"
+                # Standings ထဲ မပါသေးသော အသင်းဖြစ်ပါက Default stats ဖြည့်ပေးခြင်း
+                if h_team not in stats:
+                    stats[h_team] = {"gf": 1.45, "ga": 1.35, "form": 50}
+                if a_team not in stats:
+                    stats[a_team] = {"gf": 1.35, "ga": 1.45, "form": 50}
+        elif r_mt.status_code == 429 and not warn_msg:
+            warn_msg = "⏳ API Rate Limit ပြည့်သွားပါသဖြင့် ၁ မိနစ်ခန့် စောင့်ပြီး ပြန်စမ်းကြည့်ပါ။"
     except Exception as e:
-        if not err_msg:
-            err_msg = f"Matches Error: {e}"
+        if not warn_msg:
+            warn_msg = f"Matches Notice: {e}"
 
-    return stats, matches, err_msg
-
-
+    return stats, matches, warn_msg
 
 # =====================================================================
 # CORE AI ENGINE FUNCTIONS (4 PILLARS)
@@ -231,17 +234,5 @@ with tab_pred:
             api_token = st.text_input("Football-Data API Token", type="password")
 
     l_code = LEAGUES[selected_lg]
-    api_teams, upcoming_matches, api_err = fetch_league_data(l_code, api_token)
+    api_teams, upcoming_matches, api_warn = fetch_league_data(l_code, api_token)
 
-    if l_code != "MANUAL" and not api_token:
-        st.warning("⚠️ API Token မတွေ့သေးပါ။ Streamlit Secrets ထဲတွင် `FOOTBALL_DATA_TOKEN` ထည့်ထားပါ (သို့မဟုတ်) အပေါ်အကွက်တွင် ရိုက်ထည့်ပါ။")
-    elif api_err:
-        st.error(f"API ချိတ်ဆက်မှု အခက်အခဲရှိနေပါသည်: {api_err}")
-
-    # ၂။ Upcoming Matches Dropdown (ပွဲစဉ်ရွေးချယ်ခြင်း)
-    default_home = "Arsenal"
-    default_away = "Chelsea"
-    
-    if upcoming_matches:
-        match_labels = [m["label"] for m in upcoming_matches]
-        sel_match_label = st.selectbox("2️⃣ Select Upcoming Match (ကန်မည့် ပွဲစဉ်ရွေးချယ်ပါ)", match_labels)
