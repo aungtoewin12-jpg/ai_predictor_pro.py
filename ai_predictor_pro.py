@@ -139,10 +139,14 @@ def run_ai_prediction(h_data, a_data, weights, market_data):
     lam_h = (h_att_base / lg_avg) * (a_def_base / lg_avg) * lg_avg * weights["home_adv"] * h_form_mult * h_h2h_mult
     lam_a = (a_att_base / lg_avg) * (h_def_base / lg_avg) * lg_avg * a_form_mult * a_h2h_mult
 
-    if h_data["att_out"]: lam_h *= 0.85
-    if h_data["def_out"]: lam_a *= 1.15
-    if a_data["att_out"]: lam_a *= 0.85
-    if a_data["def_out"]: lam_h *= 1.15
+    if h_data["att_out"]:
+        lam_h *= 0.85
+    if h_data["def_out"]:
+        lam_a *= 1.15
+    if a_data["att_out"]:
+        lam_a *= 0.85
+    if a_data["def_out"]:
+        lam_h *= 1.15
 
     lam_h = max(lam_h, 0.15)
     lam_a = max(lam_a, 0.15)
@@ -224,7 +228,6 @@ tab_pred, tab_diag = st.tabs([
 ])
 
 with tab_pred:
-    # ၁။ League & API Token Bar
     c_lg, c_tk = st.columns([2, 1])
     with c_lg:
         selected_lg = st.selectbox("1️⃣ Select League (လိဂ်ရွေးချယ်ပါ)", list(LEAGUES.keys()))
