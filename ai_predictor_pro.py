@@ -13,7 +13,7 @@ st.title("⚽ AI Football Predictor & Diagnosis System")
 st.caption("1. Dixon-Coles Goal Modeling • 2. Feature Engineering • 3. Odds Anomaly Detection • 4. Post-Match Diagnosis")
 
 # =====================================================================
-# API DATA FETCHER (Rate-Limit Safe & Fallback Protected)
+# API DATA FETCHER
 # =====================================================================
 LEAGUES = {
     "Premier League (PL)": "PL",
@@ -50,7 +50,6 @@ def fetch_league_data(league_code, token):
     matches = []
     warn_msg = ""
 
-    # ၁။ Standings မှ ဂိုးပျမ်းမျှနှင့် Form ယူခြင်း
     try:
         r_st = requests.get(standings_url, headers=headers, timeout=10)
         if r_st.status_code == 200:
@@ -70,13 +69,12 @@ def fetch_league_data(league_code, token):
                             "form": form_rating
                         }
         elif r_st.status_code == 429:
-            warn_msg = "⏳ API Rate Limit ပြည့်သွားပါသဖြင့် ၁ မိနစ်ခန့် စောင့်ပြီးမှ လိဂ်ပြောင်းရွေးပါ (လက်ရှိ Default ဂိုးနှုန်းဖြင့် ဆက်လက်တွက်ချက်ပေးထားပါသည်)။"
+            warn_msg = "⏳ API Rate Limit ပြည့်သွားပါသဖြင့် ၁ မိနစ်ခန့် စောင့်ပြီးမှ လိဂ်ပြောင်းရွေးပါ။"
         else:
-            warn_msg = f"Standings Notice ({r_st.status_code}): Default ဂိုးနှုန်းဖြင့် ဆက်လက်တွက်ချက်ပေးထားပါသည်။"
+            warn_msg = f"Standings Notice ({r_st.status_code}): Default ဂိုးနှုန်းဖြင့် တွက်ချက်ပေးထားပါသည်။"
     except Exception as e:
         warn_msg = f"Network Notice: {e}"
 
-    # ၂။ ကန်မည့် ပွဲစဉ်များ (SCHEDULED / TIMED) ယူခြင်း
     try:
         r_mt = requests.get(
             matches_url,
@@ -109,7 +107,7 @@ def fetch_league_data(league_code, token):
     return stats, matches, warn_msg
 
 # =====================================================================
-# CORE AI ENGINE FUNCTIONS (4 PILLARS)
+# CORE AI ENGINE FUNCTIONS
 # =====================================================================
 def dixon_coles_rho(x, y, lambda_x, lambda_y, rho=-0.13):
     if x == 0 and y == 0:
@@ -239,3 +237,11 @@ with tab_pred:
     api_teams, upcoming_matches, api_warn = fetch_league_data(l_code, api_token)
 
     if l_code != "MANUAL" and not api_token:
+        st.warning("⚠️ API Token မတွေ့သေးပါ။ Streamlit Secrets ထဲတွင် `FOOTBALL_DATA_TOKEN` ထည့်ထားပါ။")
+    elif api_warn:
+        st.warning(api_warn)
+
+    default_home = "Arsenal"
+    default_away = "Chelsea"
+
+    if upcoming_matches:
