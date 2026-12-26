@@ -6,14 +6,11 @@ import pandas as pd
 import streamlit as st
 from scipy.stats import poisson
 
-st.set_page_config(page_title="AI Football Predictor (MM Odds Edition)", page_icon="⚽", layout="wide")
+st.set_page_config(page_title="AI Football Predictor (MM Odds)", page_icon="⚽", layout="wide")
 st.title("⚽ AI Football Predictor (မြန်မာကြေး & ဂိုးပေါင်း ခွဲခြမ်းစိတ်ဖြာမှု)")
-st.caption("Dixon-Coles Goal Model • မြန်မာကြေး နှိုင်းယှဉ်ချက် • အိမ်ကွင်း/အဝေးကွင်း အနိုင်အရှုံး & ဂိုးပေါ်/ဂိုးအောက်")
 
-def parse_mm_odds(mm_str):
+def parse_mm(mm_str):
     s = str(mm_str).strip().replace(" ", "")
-    if not s:
-        return 0.0
     m = re.match(r"^(\d+)([+\-=])(\d*)$", s)
     if not m:
         try:
@@ -25,70 +22,54 @@ def parse_mm_odds(mm_str):
     pct = float(m.group(3)) / 100.0 if m.group(3) else 0.0
     if sign == "=":
         return base
-    elif sign == "-":
-        return base - (pct * 0.5)
-    else:
-        return base + (pct * 0.5)
+    return base - (pct * 0.5) if sign == "-" else base + (pct * 0.5)
 
-def format_fair_mm(goal_diff):
-    abs_d = abs(goal_diff)
-    base = int(round(abs_d))
-    rem = abs_d - base
+def format_mm(diff):
+    ad = abs(diff)
+    b = int(round(ad))
+    rem = ad - b
     pct = int(round(abs(rem) * 200))
     if pct < 5:
-        return f"{base}="
-    elif rem < 0:
-        return f"{base}-{pct}"
-    else:
-        return f"{base}+{pct}"
+        return f"{b}="
+    return f"{b}-{pct}" if rem < 0 else f"{b}+{pct}"
 
-def evaluate_mm_handicap(matrix, fav_side, mm_line_str):
-    line = parse_mm_odds(mm_line_str)
-    fav_win_p = 0.0
-    dog_win_p = 0.0
+def eval_mm(mat, fav_side, hdp_str, ou_str):
+    hdp = parse_mm(hdp_str)
+    ou = parse_mm(ou_str)
+    fp, dp, op, up = 0.0, 0.0, 0.0, 0.0
     for i in range(9):
         for j in range(9):
-            p = matrix[i, j]
-            diff = (i - j) if fav_side == "Home (အိမ်ကွင်း)" else (j - i)
-            margin = diff - line
-            if margin > 0.25:
-                fav_win_p += p
-            elif margin > 0:
-                fav_win_p += p * 0.75
-                dog_win_p += p * 0.25
-            elif margin == 0:
-                fav_win_p += p * 0.5
-                dog_win_p += p * 0.5
-            elif margin >= -0.25:
-                fav_win_p += p * 0.25
-                dog_win_p += p * 0.75
+            p = mat[i, j]
+            df = (i - j) if fav_side == "Home (အိမ်ကွင်း)" else (j - i)
+            mh = df - hdp
+            if mh > 0.25:
+                fp += p
+            elif mh > 0:
+                fp += p * 0.75
+                dp += p * 0.25
+            elif mh == 0:
+                fp += p * 0.5
+                dp += p * 0.5
+            elif mh >= -0.25:
+                fp += p * 0.25
+                dp += p * 0.75
             else:
-                dog_win_p += p
-    return round(fav_win_p * 100, 1), round(dog_win_p * 100, 1), line
-
-def evaluate_mm_ou(matrix, ou_line_str):
-    line = parse_mm_odds(ou_line_str)
-    over_p = 0.0
-    under_p = 0.0
-    for i in range(9):
-        for j in range(9):
-            p = matrix[i, j]
-            total = i + j
-            margin = total - line
-            if margin > 0.25:
-                over_p += p
-            elif margin > 0:
-                over_p += p * 0.75
-                under_p += p * 0.25
-            elif margin == 0:
-                over_p += p * 0.5
-                under_p += p * 0.5
-            elif margin >= -0.25:
-                over_p += p * 0.25
-                under_p += p * 0.75
+                dp += p
+            mo = (i + j) - ou
+            if mo > 0.25:
+                op += p
+            elif mo > 0:
+                op += p * 0.75
+                up += p * 0.25
+            elif mo == 0:
+                op += p * 0.5
+                up += p * 0.5
+            elif mo >= -0.25:
+                op += p * 0.25
+                up += p * 0.75
             else:
-                under_p += p
-    return round(over_p * 100, 1), round(under_p * 100, 1), line
+                up += p
+    return round(fp * 100, 1), round(dp * 100, 1), round(op * 100, 1), round(up * 100, 1)
 
 LEAGUES = {
     "Premier League (PL)": "PL",
@@ -100,7 +81,7 @@ LEAGUES = {
     "Championship (ELC)": "ELC",
     "Eredivisie (DED)": "DED",
     "Primeira Liga (PPL)": "PPL",
-    "Manual Input (ကိုယ်တိုင်ထည့်မည်)": "MANUAL"
+    "Manual Input": "MANUAL"
 }
 
 api_token = ""
@@ -112,16 +93,14 @@ if not api_token:
     api_token = os.environ.get("FOOTBALL_DATA_TOKEN", "")
 
 @st.cache_data(ttl=3600)
-def fetch_league_data(league_code, token):
-    if not token or league_code == "MANUAL":
+def fetch_data(lcode, token):
+    if not token or lcode == "MANUAL":
         return {}, [], ""
     host = "api." + "football-data" + ".org"
-    st_url = f"https://{host}/v4/competitions/{league_code.strip()}/standings"
-    mt_url = f"https://{host}/v4/competitions/{league_code.strip()}/matches"
-    headers = {"X-Auth-Token": token.strip()}
+    hdr = {"X-Auth-Token": token.strip()}
     stats, matches, warn = {}, [], ""
     try:
-        r1 = requests.get(st_url, headers=headers, timeout=10)
+        r1 = requests.get(f"https://{host}/v4/competitions/{lcode}/standings", headers=hdr, timeout=10)
         if r1.status_code == 200:
             for g in r1.json().get("standings", []):
                 if g.get("type") == "TOTAL":
@@ -133,11 +112,11 @@ def fetch_league_data(league_code, token):
                         rt = round((pts / max(len(fm) * 3, 1)) * 100) if fm else 50
                         stats[nm] = {"gf": round(row.get("goalsFor", 0) / pl, 2), "ga": round(row.get("goalsAgainst", 0) / pl, 2), "form": rt}
         elif r1.status_code == 429:
-            warn = "⏳ API Rate Limit ပြည့်သွားပါသဖြင့် ၁ မိနစ်ခန့် စောင့်ပြီးမှ လိဂ်ပြောင်းရွေးပါ။"
+            warn = "⏳ API Rate Limit (429): ၁ မိနစ်ခန့် စောင့်ပြီးမှ လိဂ်ပြောင်းရွေးပါ။"
     except Exception as e:
         warn = str(e)
     try:
-        r2 = requests.get(mt_url, headers=headers, params={"status": "SCHEDULED,TIMED"}, timeout=10)
+        r2 = requests.get(f"https://{host}/v4/competitions/{lcode}/matches", headers=hdr, params={"status": "SCHEDULED,TIMED"}, timeout=10)
         if r2.status_code == 200:
             for m in r2.json().get("matches", [])[:25]:
                 dt = m.get("utcDate", "")[:16].replace("T", " ")
@@ -162,19 +141,19 @@ def dc_rho(x, y, lx, ly, rho=-0.13):
         return 1 - rho
     return 1.0
 
-def run_mm_model(hd, ad, w, fav_side, mm_hdp, mm_ou):
-    w_xg = w["xg"]
-    ha = hd["gf"] * (1 - w_xg) + hd["xg"] * w_xg
-    hd_b = hd["ga"] * (1 - w_xg) + hd["xga"] * w_xg
-    aa = ad["gf"] * (1 - w_xg) + ad["xg"] * w_xg
-    ad_b = ad["ga"] * (1 - w_xg) + ad["xga"] * w_xg
-    hf_m = 1.0 + ((hd["form"] - 50) / 100.0) * w["form"]
-    af_m = 1.0 + ((ad["form"] - 50) / 100.0) * w["form"]
-    hh_m = 1.0 + (hd["h2h"] / 100.0) * w["h2h"]
-    ah_m = 1.0 - (hd["h2h"] / 100.0) * w["h2h"]
+def predict_match(hd, ad, w, fav_side, mm_hdp, mm_ou):
+    wx = w["xg"]
+    ha = hd["gf"] * (1 - wx) + hd["xg"] * wx
+    hdb = hd["ga"] * (1 - wx) + hd["xga"] * wx
+    aa = ad["gf"] * (1 - wx) + ad["xg"] * wx
+    adb = ad["ga"] * (1 - wx) + ad["xga"] * wx
+    hfm = 1.0 + ((hd["form"] - 50) / 100.0) * w["form"]
+    afm = 1.0 + ((ad["form"] - 50) / 100.0) * w["form"]
+    hhm = 1.0 + (hd["h2h"] / 100.0) * w["h2h"]
+    ahm = 1.0 - (hd["h2h"] / 100.0) * w["h2h"]
     lg = 1.42
-    lh = (ha / lg) * (ad_b / lg) * lg * w["home"] * hf_m * hh_m
-    la = (aa / lg) * (hd_b / lg) * lg * af_m * ah_m
+    lh = (ha / lg) * (adb / lg) * lg * w["home"] * hfm * hhm
+    la = (aa / lg) * (hdb / lg) * lg * afm * ahm
     if hd["att_out"]:
         lh *= 0.85
     if hd["def_out"]:
@@ -189,39 +168,25 @@ def run_mm_model(hd, ad, w, fav_side, mm_hdp, mm_ou):
         for j in range(9):
             mat[i, j] = poisson.pmf(i, lh) * poisson.pmf(j, la) * dc_rho(i, j, lh, la)
     mat /= np.sum(mat)
-
     ph = np.sum(np.tril(mat, -1)) * 100
     pd_p = np.sum(np.diag(mat)) * 100
     pa = np.sum(np.triu(mat, 1)) * 100
-
-    goal_diff = lh - la
-    ai_fav = "Home (အိမ်ကွင်း)" if goal_diff >= 0 else "Away (အဝေးကွင်း)"
-    fair_mm_str = format_fair_mm(goal_diff)
-    fair_ou_str = format_fair_mm(lh + la)
-
-    fav_p, dog_p, _ = evaluate_mm_handicap(mat, fav_side, mm_hdp)
-    over_p, under_p, _ = evaluate_mm_ou(mat, mm_ou)
-
+    diff = lh - la
+    ai_fav = "Home (အိမ်ကွင်း)" if diff >= 0 else "Away (အဝေးကွင်း)"
+    fp, dp, op, up = eval_mm(mat, fav_side, mm_hdp, mm_ou)
     f_idxs = np.argsort(mat.ravel())[::-1][:3]
     scores = [f"{divmod(idx, 9)[0]}-{divmod(idx, 9)[1]}" for idx in f_idxs]
+    return {"lh": lh, "la": la, "tot": round(lh + la, 2), "ph": ph, "pd": pd_p, "pa": pa, "ai_fav": ai_fav, "f_mm": format_mm(diff), "f_ou": format_mm(lh + la), "fp": fp, "dp": dp, "op": op, "up": up, "scores": scores}
 
-    return {
-        "lh": lh, "la": la, "total_g": round(lh + la, 2),
-        "ph": ph, "pd": pd_p, "pa": pa,
-        "ai_fav": ai_fav, "fair_mm": fair_mm_str, "fair_ou": fair_ou_str,
-        "fav_p": fav_p, "dog_p": dog_p,
-        "over_p": over_p, "under_p": under_p,
-        "scores": scores, "mat": mat
-    }
+st.sidebar.header("⚙️ Model Weights")
+weights = {
+    "xg": st.sidebar.slider("xG Weight", 0.0, 1.0, 0.65, 0.05),
+    "form": st.sidebar.slider("Form Impact", 0.0, 0.5, 0.20, 0.05),
+    "h2h": st.sidebar.slider("H2H Impact", 0.0, 0.5, 0.15, 0.05),
+    "home": st.sidebar.slider("Home Advantage", 1.00, 1.30, 1.12, 0.02)
+}
 
-st.sidebar.header("⚙️ Model Feature Weights")
-w_xg = st.sidebar.slider("xG Weight", 0.0, 1.0, 0.65, 0.05)
-w_form = st.sidebar.slider("Recent Form Impact", 0.0, 0.5, 0.20, 0.05)
-w_h2h = st.sidebar.slider("H2H Impact", 0.0, 0.5, 0.15, 0.05)
-w_home = st.sidebar.slider("Home Advantage", 1.00, 1.30, 1.12, 0.02)
-weights = {"xg": w_xg, "form": w_form, "h2h": w_h2h, "home": w_home}
-
-tab1, tab2 = st.tabs(["🎯 မြန်မာကြေး & ပွဲရလဒ် ခန့်မှန်းချက်", "🩺 ပွဲပြီး သုံးသပ်ချက် (Diagnosis)"])
+tab1, tab2 = st.tabs(["🎯 မြန်မာကြေး & ပွဲရလဒ် ခန့်မှန်းချက်", "🩺 ပွဲပြီး သုံးသပ်ချက်"])
 
 with tab1:
     c1, c2 = st.columns([2, 1])
@@ -229,7 +194,7 @@ with tab1:
     l_code = LEAGUES[sel_lg]
     if l_code != "MANUAL" and not api_token:
         api_token = c2.text_input("API Token", type="password")
-    api_teams, up_matches, warn_msg = fetch_league_data(l_code, api_token)
+    api_teams, up_matches, warn_msg = fetch_data(l_code, api_token)
     if warn_msg:
         st.warning(warn_msg)
 
@@ -253,10 +218,28 @@ with tab1:
         else:
             hn = st.text_input("Home Team", def_h)
             dgf, dga, dfm = 1.80, 1.10, 65
-        hgf = st.number_input("သွင်းဂိုးပျမ်းမျှ (Goals For)", 0.0, 5.0, float(dgf), 0.05, key=f"hgf_{hn}")
-        hga = st.number_input("ပေးဂိုးပျမ်းမျှ (Goals Against)", 0.0, 5.0, float(dga), 0.05, key=f"hga_{hn}")
+        hgf = st.number_input("သွင်းဂိုးပျမ်းမျှ", 0.0, 5.0, float(dgf), 0.05, key=f"hgf_{hn}")
+        hga = st.number_input("ပေးဂိုးပျမ်းမျှ", 0.0, 5.0, float(dga), 0.05, key=f"hga_{hn}")
         hxg = st.number_input("Home xG (Optional)", 0.0, 5.0, float(dgf), 0.05, key=f"hxg_{hn}")
         hxga = st.number_input("Home xGA (Optional)", 0.0, 5.0, float(dga), 0.05, key=f"hxga_{hn}")
         hfm = st.slider("လက်ရှိခြေစွမ်း (Form %)", 0, 100, int(dfm), key=f"hfm_{hn}")
-        hh2h = st.slider("ထိပ်တိုက်တွေ့ဆုံမှု အားသာချက် (H2H %)", -50, 50, 0, key=f"hh2h_{hn}")
-        hatt = st.checkbox(f"{hn}: အဓိက တိုက်စစ်မှူး မပါနိုင် (-15%)", key=f"hatt_{hn}")
+        hh2h = st.slider("H2H အားသာချက် (%)", -50, 50, 0, key=f"hh2h_{hn}")
+        hatt = st.checkbox(f"{hn}: တိုက်စစ်မှူး ဒဏ်ရာရ (-15%)", key=f"hatt_{hn}")
+        hdef = st.checkbox(f"{hn}: ခံစစ်မှူး ဒဏ်ရာရ (+15% Opp)", key=f"hdef_{hn}")
+
+    with ca:
+        st.subheader("✈️ အဝေးကွင်းအသင်း (Away Team)")
+        if t_list:
+            ai = t_list.index(def_a) if def_a in t_list else min(1, len(t_list) - 1)
+            an = st.selectbox("Away Team", t_list, index=ai, key=f"as_{l_code}_{def_a}")
+            agf_d, aga_d, afm_d = api_teams[an]["gf"], api_teams[an]["ga"], api_teams[an]["form"]
+        else:
+            an = st.text_input("Away Team", def_a)
+            agf_d, aga_d, afm_d = 1.40, 1.30, 55
+        agf = st.number_input("သွင်းဂိုးပျမ်းမျှ", 0.0, 5.0, float(agf_d), 0.05, key=f"agf_{an}")
+        aga = st.number_input("ပေးဂိုးပျမ်းမျှ", 0.0, 5.0, float(aga_d), 0.05, key=f"aga_{an}")
+        axg = st.number_input("Away xG (Optional)", 0.0, 5.0, float(agf_d), 0.05, key=f"axg_{an}")
+        axga = st.number_input("Away xGA (Optional)", 0.0, 5.0, float(aga_d), 0.05, key=f"axga_{an}")
+        afm = st.slider("လက်ရှိခြေစွမ်း (Form %)", 0, 100, int(afm_d), key=f"afm_{an}")
+        st.info(f"Away H2H အားသာချက်: {-hh2h:+d}%")
+        aatt = st.checkbox(f"{an}: တိုက်စစ်မှူး ဒဏ်ရာရ (-15%)", key=f"aatt_{an}")
