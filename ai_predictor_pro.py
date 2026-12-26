@@ -13,17 +13,19 @@ st.title("⚽ AI Football Predictor & Diagnosis System")
 st.caption("1. Dixon-Coles Goal Modeling • 2. Feature Engineering • 3. Odds Anomaly Detection • 4. Post-Match Diagnosis")
 
 # =====================================================================
-# API DATA FETCHER (Optional Auto-Fill from football-data.org)
+# API DATA FETCHER (Standings + Upcoming Matches from football-data.org)
 # =====================================================================
 LEAGUES = {
-    "Manual Input (ကိုယ်တိုင်ထည့်မည်)": "MANUAL",
     "Premier League (PL)": "PL",
     "La Liga (PD)": "PD",
     "Bundesliga (BL1)": "BL1",
     "Serie A (SA)": "SA",
     "Ligue 1 (FL1)": "FL1",
     "Champions League (CL)": "CL",
-    "Championship (ELC)": "ELC"
+    "Championship (ELC)": "ELC",
+    "Eredivisie (DED)": "DED",
+    "Primeira Liga (PPL)": "PPL",
+    "Manual Input (ကိုယ်တိုင်ထည့်မည်)": "MANUAL"
 }
 
 api_token = ""
@@ -34,42 +36,73 @@ except Exception:
 if not api_token:
     api_token = os.environ.get("FOOTBALL_DATA_TOKEN", "")
 
-@st.cache_data(ttl=3600)
-def fetch_standings_stats(league_code, token):
+@st.cache_data(ttl=1800)
+def fetch_league_data(league_code, token):
+    """Standings (အသင်းအချက်အလက်) နှင့် Upcoming Matches (ကန်မည့်ပွဲစဉ်များ) ကို တစ်ပြိုင်နက် လှမ်းယူခြင်း"""
     if not token or league_code == "MANUAL":
-        return {}
-    url = f"https://football-data.org{league_code}/standings"
+        return {}, [], ""
+    
     headers = {"X-Auth-Token": token}
+    stats = {}
+    matches = []
+    err_msg = ""
+
+    # ၁။ Standings မှ ဂိုးပျမ်းမျှနှင့် Form ယူခြင်း
     try:
-        r = requests.get(url, headers=headers, timeout=10)
-        if r.status_code != 200:
-            return {}
-        data = r.json()
-        stats = {}
-        for st_group in data.get("standings", []):
-            if st_group.get("type") == "TOTAL":
-                for row in st_group.get("table", []):
-                    name = row["team"]["name"]
-                    played = max(row.get("playedGames", 1), 1)
-                    form_str = row.get("form", "") or ""
-                    # Form W/D/L မှ 0-100 Rating ပြောင်းလဲခြင်း
-                    pts = sum(3 if c == 'W' else (1 if c == 'D' else 0) for c in form_str.replace(",", ""))
-                    max_pts = max(len(form_str.replace(",", "")) * 3, 1)
-                    form_rating = round((pts / max_pts) * 100) if form_str else 50
-                    stats[name] = {
-                        "gf": round(row.get("goalsFor", 0) / played, 2),
-                        "ga": round(row.get("goalsAgainst", 0) / played, 2),
-                        "form": form_rating
-                    }
-        return stats
-    except Exception:
-        return {}
+        r_st = requests.get(f"https://football-data.org{league_code}/standings", headers=headers, timeout=10)
+        if r_st.status_code == 200:
+            data = r_st.json()
+            for st_group in data.get("standings", []):
+                if st_group.get("type") == "TOTAL":
+                    for row in st_group.get("table", []):
+                        name = row["team"]["name"]
+                        played = max(row.get("playedGames", 1), 1)
+                        form_str = row.get("form", "") or ""
+                        pts = sum(3 if c == 'W' else (1 if c == 'D' else 0) for c in form_str.replace(",", ""))
+                        max_pts = max(len(form_str.replace(",", "")) * 3, 1)
+                        form_rating = round((pts / max_pts) * 100) if form_str else 50
+                        stats[name] = {
+                            "gf": round(row.get("goalsFor", 0) / played, 2),
+                            "ga": round(row.get("goalsAgainst", 0) / played, 2),
+                            "form": form_rating
+                        }
+        else:
+            err_msg = f"Standings API Error: {r_st.status_code}"
+    except Exception as e:
+        err_msg = f"Connection Error: {e}"
+
+    # ၂။ ကန်မည့် ပွဲစဉ်များ (SCHEDULED / TIMED) ယူခြင်း
+    try:
+        r_mt = requests.get(
+            f"https://football-data.org{league_code}/matches",
+            headers=headers,
+            params={"status": "SCHEDULED,TIMED"},
+            timeout=10
+        )
+        if r_mt.status_code == 200:
+            m_data = r_mt.json().get("matches", [])
+            for m in m_data[:25]:  # လာမည့် ၂၅ ပွဲစာ ယူမည်
+                utc_date = m.get("utcDate", "")[:16].replace("T", " ")
+                h_team = m["homeTeam"]["name"]
+                a_team = m["awayTeam"]["name"]
+                matches.append({
+                    "label": f"[{utc_date} UTC] {h_team} vs {a_team}",
+                    "home": h_team,
+                    "away": a_team,
+                    "date": utc_date
+                })
+        elif not err_msg:
+            err_msg = f"Matches API Error: {r_mt.status_code}"
+    except Exception as e:
+        if not err_msg:
+            err_msg = f"Matches Error: {e}"
+
+    return stats, matches, err_msg
 
 # =====================================================================
 # CORE AI ENGINE FUNCTIONS (4 PILLARS)
 # =====================================================================
 def dixon_coles_rho(x, y, lambda_x, lambda_y, rho=-0.13):
-    """Dixon-Coles Low-Score Correlation Adjustment (0-0, 1-0, 0-1, 1-1 တိကျမှု မြှင့်တင်ခြင်း)"""
     if x == 0 and y == 0:
         return 1 - (lambda_x * lambda_y * rho)
     elif x == 0 and y == 1:
@@ -81,28 +114,22 @@ def dixon_coles_rho(x, y, lambda_x, lambda_y, rho=-0.13):
     return 1.0
 
 def run_ai_prediction(h_data, a_data, weights, market_data):
-    # --- PILLAR 2: FEATURE ENGINEERING (Weighted Multi-Factor Combination) ---
-    # 1. Actual Goals vs xG Blend
     w_xg = weights["xg"]
     h_att_base = (h_data["gf"] * (1 - w_xg)) + (h_data["xg"] * w_xg)
     h_def_base = (h_data["ga"] * (1 - w_xg)) + (h_data["xga"] * w_xg)
     a_att_base = (a_data["gf"] * (1 - w_xg)) + (a_data["xg"] * w_xg)
     a_def_base = (a_data["ga"] * (1 - w_xg)) + (a_data["xga"] * w_xg)
 
-    # 2. Form Multiplier (50% = Neutral 1.0)
     h_form_mult = 1.0 + ((h_data["form"] - 50) / 100.0) * weights["form"]
     a_form_mult = 1.0 + ((a_data["form"] - 50) / 100.0) * weights["form"]
 
-    # 3. H2H Advantage Multiplier
     h_h2h_mult = 1.0 + (h_data["h2h_edge"] / 100.0) * weights["h2h"]
     a_h2h_mult = 1.0 - (h_data["h2h_edge"] / 100.0) * weights["h2h"]
 
-    # 4. Home Advantage & Expected Goals (Lambda)
     lg_avg = 1.42
     lam_h = (h_att_base / lg_avg) * (a_def_base / lg_avg) * lg_avg * weights["home_adv"] * h_form_mult * h_h2h_mult
     lam_a = (a_att_base / lg_avg) * (h_def_base / lg_avg) * lg_avg * a_form_mult * a_h2h_mult
 
-    # 5. Lineup / Injury Adjustments
     if h_data["att_out"]: lam_h *= 0.85
     if h_data["def_out"]: lam_a *= 1.15
     if a_data["att_out"]: lam_a *= 0.85
@@ -111,7 +138,6 @@ def run_ai_prediction(h_data, a_data, weights, market_data):
     lam_h = max(lam_h, 0.15)
     lam_a = max(lam_a, 0.15)
 
-    # --- PILLAR 1: GOAL MODELING (Dixon-Coles Adjusted Poisson Matrix) ---
     max_g = 9
     matrix = np.zeros((max_g, max_g))
     for i in range(max_g):
@@ -120,7 +146,7 @@ def run_ai_prediction(h_data, a_data, weights, market_data):
             dc_corr = dixon_coles_rho(i, j, lam_h, lam_a)
             matrix[i, j] = base_p * dc_corr
 
-    matrix /= np.sum(matrix)  # Normalize probabilities to 100%
+    matrix /= np.sum(matrix)
 
     prob_h = np.sum(np.tril(matrix, -1)) * 100
     prob_d = np.sum(np.diag(matrix)) * 100
@@ -130,14 +156,12 @@ def run_ai_prediction(h_data, a_data, weights, market_data):
     prob_btts = sum(matrix[i, j] for i in range(max_g) for j in range(max_g) if i > 0 and j > 0) * 100
     fair_ah = lam_h - lam_a
 
-    # Top 3 Most Likely Scorelines
     flat_indices = np.argsort(matrix.ravel())[::-1][:3]
     top_scores = []
     for idx in flat_indices:
         r, c = divmod(idx, max_g)
         top_scores.append(f"{r}-{c} ({matrix[r, c]*100:.1f}%)")
 
-    # --- PILLAR 3: ODDS MOVEMENT & ANOMALY DETECTION ---
     target = market_data["target"]
     sel_prob = prob_h if target == "Home Win" else (prob_d if target == "Draw" else prob_a)
     
@@ -147,7 +171,6 @@ def run_ai_prediction(h_data, a_data, weights, market_data):
     edge = sel_prob - curr_imp
     fair_odds = round(100.0 / max(sel_prob, 1.0), 2)
 
-    # Anomaly & Value Detection Rules
     if edge >= 5.0 and shift >= 3.5:
         status = "🔥 ANOMALY + VALUE: Sharp Money & AI Aligned (Top Pick)"
     elif shift >= 6.0 and edge < 0:
@@ -171,7 +194,7 @@ def run_ai_prediction(h_data, a_data, weights, market_data):
     }
 
 # =====================================================================
-# SIDEBAR: FEATURE WEIGHTS & FINE-TUNING (Tied to Pillar 2 & 4)
+# SIDEBAR: FEATURE WEIGHTS
 # =====================================================================
 with st.sidebar:
     st.header("⚙️ Model Feature Weights")
@@ -184,41 +207,34 @@ with st.sidebar:
     weights = {"xg": w_xg, "form": w_form, "h2h": w_h2h, "home_adv": w_home_adv}
 
 # =====================================================================
-# MAIN TABS: PREDICTION ENGINE vs POST-MATCH DIAGNOSIS
+# MAIN TABS
 # =====================================================================
 tab_pred, tab_diag = st.tabs([
     "🎯 1-3. AI Match Predictor & Market Scanner",
     "🩺 4. Post-Match Diagnosis (Error Analysis)"
 ])
 
-# ---------------------------------------------------------------------
-# TAB 1: PILLARS 1, 2, 3
-# ---------------------------------------------------------------------
 with tab_pred:
-    # League & API Auto-Fill Bar
+    # ၁။ League & API Token Bar
     c_lg, c_tk = st.columns([2, 1])
     with c_lg:
-        selected_lg = st.selectbox("Select League (Auto-Fill Stats or Manual)", list(LEAGUES.keys()))
+        selected_lg = st.selectbox("1️⃣ Select League (လိဂ်ရွေးချယ်ပါ)", list(LEAGUES.keys()))
     with c_tk:
         if LEAGUES[selected_lg] != "MANUAL" and not api_token:
             api_token = st.text_input("Football-Data API Token", type="password")
 
-    api_teams = fetch_standings_stats(LEAGUES[selected_lg], api_token)
-    team_list = sorted(list(api_teams.keys()))
+    l_code = LEAGUES[selected_lg]
+    api_teams, upcoming_matches, api_err = fetch_league_data(l_code, api_token)
 
-    # Feature Engineering Inputs (Home vs Away)
-    col_h, col_a = st.columns(2)
-    with col_h:
-        st.subheader("🏠 Home Team Features")
-        if team_list:
-            h_name = st.selectbox("Home Team", team_list, index=0)
-            def_hgf, def_hga, def_hform = api_teams[h_name]["gf"], api_teams[h_name]["ga"], api_teams[h_name]["form"]
-        else:
-            h_name = st.text_input("Home Team Name", "Arsenal")
-            def_hgf, def_hga, def_hform = 2.10, 0.90, 75
+    if l_code != "MANUAL" and not api_token:
+        st.warning("⚠️ API Token မတွေ့သေးပါ။ Streamlit Secrets ထဲတွင် `FOOTBALL_DATA_TOKEN` ထည့်ထားပါ (သို့မဟုတ်) အပေါ်အကွက်တွင် ရိုက်ထည့်ပါ။")
+    elif api_err:
+        st.error(f"API ချိတ်ဆက်မှု အခက်အခဲရှိနေပါသည်: {api_err}")
 
-        h_gf = st.number_input("Home Avg Goals For", 0.0, 5.0, float(def_hgf), 0.05, key=f"hgf_{h_name}")
-        h_ga = st.number_input("Home Avg Goals Against", 0.0, 5.0, float(def_hga), 0.05, key=f"hga_{h_name}")
-        h_xg = st.number_input("Home Avg xG (Expected Goals)", 0.0, 5.0, float(def_hgf), 0.05, key=f"hxg_{h_name}")
-        h_xga = st.number_input("Home Avg xGA (Expected Goals Against)", 0.0, 5.0, float(def_hga), 0.05, key=f"hxga_{h_name}")
-        h_form = st.slider("Home Current Form (0-100%)", 0, 100, int(def_hform), key=f"hform_{h_name}")
+    # ၂။ Upcoming Matches Dropdown (ပွဲစဉ်ရွေးချယ်ခြင်း)
+    default_home = "Arsenal"
+    default_away = "Chelsea"
+    
+    if upcoming_matches:
+        match_labels = [m["label"] for m in upcoming_matches]
+        sel_match_label = st.selectbox("2️⃣ Select Upcoming Match (ကန်မည့် ပွဲစဉ်ရွေးချယ်ပါ)", match_labels)
