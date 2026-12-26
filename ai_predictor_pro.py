@@ -75,6 +75,7 @@ def fetch_league_data(league_code, token):
     try:
         r_mt = requests.get(
             f"https://football-data.org{league_code}/matches",
+
             headers=headers,
             params={"status": "SCHEDULED,TIMED"},
             timeout=10
