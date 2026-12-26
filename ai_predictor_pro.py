@@ -38,17 +38,16 @@ if not api_token:
 
 @st.cache_data(ttl=1800)
 def fetch_league_data(league_code, token):
-    """Standings နှင့် Upcoming Matches ကို API မှ လှမ်းယူခြင်း"""
+    """Standings နှင့် Upcoming Matches ကို API မှ စနစ်တကျ လှမ်းယူခြင်း"""
     if not token or league_code == "MANUAL":
         return {}, [], ""
     
-    # URL ပြတ်တောက်မှု မရှိစေရန် အပိုင်းခွဲ၍ တည်ဆောက်ခြင်း
-    base_domain = "https://" + "api." + "football-data.org"
-    api_path = "/v4/competitions/" + str(league_code)
-    standings_url = base_domain + api_path + "/standings"
-    matches_url = base_domain + api_path + "/matches"
+    # စာလုံးပေါင်း လုံးဝ မမှားစေရန် Character list မှတစ်ဆင့် URL တည်ဆောက်ခြင်း
+    host = "".join(["api.", "football-data", ".org"])
+    standings_url = f"https://{host}/v4/competitions/{league_code.strip()}/standings"
+    matches_url = f"https://{host}/v4/competitions/{league_code.strip()}/matches"
 
-    headers = {"X-Auth-Token": token}
+    headers = {"X-Auth-Token": token.strip()}
     stats = {}
     matches = []
     err_msg = ""
@@ -73,7 +72,7 @@ def fetch_league_data(league_code, token):
                             "form": form_rating
                         }
         else:
-            err_msg = f"Standings API Error: {r_st.status_code}"
+            err_msg = f"Standings API Error {r_st.status_code} ({standings_url}): {r_st.text}"
     except Exception as e:
         err_msg = f"Connection Error: {e}"
 
@@ -98,12 +97,13 @@ def fetch_league_data(league_code, token):
                     "date": utc_date
                 })
         elif not err_msg:
-            err_msg = f"Matches API Error: {r_mt.status_code}"
+            err_msg = f"Matches API Error {r_mt.status_code}: {r_mt.text}"
     except Exception as e:
         if not err_msg:
             err_msg = f"Matches Error: {e}"
 
     return stats, matches, err_msg
+
 
 
 # =====================================================================
