@@ -118,7 +118,6 @@ def run_tipster_model(hd, ad, w, pre_match, fav_side, hdp_s, ou_s):
     aa = ad["gf"] * (1 - wx) + ad["xg"] * wx
     adb = ad["ga"] * (1 - wx) + ad["xga"] * wx
 
-    # Feature Engineering: Form + H2H + Pre-Match Context (Fatigue, Key Players, Motivation)
     h_form_m = 1.0 + ((hd["form"] - 50) / 100.0) * w["form"]
     a_form_m = 1.0 + ((ad["form"] - 50) / 100.0) * w["form"]
     h_h2h_m = 1.0 + (pre_match["h2h_edge"] / 100.0) * w["h2h"]
@@ -127,7 +126,6 @@ def run_tipster_model(hd, ad, w, pre_match, fav_side, hdp_s, ou_s):
     lh = (ha / lg) * (adb / lg) * lg * w["home"] * h_form_m * h_h2h_m
     la = (aa / lg) * (hdb / lg) * lg * a_form_m * a_h2h_m
 
-    # Pre-Match Adjustments
     if pre_match["h_att_out"]: lh *= 0.85
     if pre_match["h_def_out"]: la *= 1.15
     if pre_match["a_att_out"]: la *= 0.85
@@ -139,7 +137,6 @@ def run_tipster_model(hd, ad, w, pre_match, fav_side, hdp_s, ou_s):
 
     lh, la = max(lh, 0.15), max(la, 0.15)
 
-    # Dixon-Coles Goal Modeling Matrix
     mat = np.zeros((9, 9))
     rho = -0.13
     for i in range(9):
@@ -158,7 +155,6 @@ def run_tipster_model(hd, ad, w, pre_match, fav_side, hdp_s, ou_s):
     fp, dp, op, up = eval_mm(mat, fav_side, hdp_s, ou_s)
     scores = [f"{divmod(idx, 9)[0]}-{divmod(idx, 9)[1]}" for idx in np.argsort(mat.ravel())[::-1][:3]]
 
-    # Tipster Confidence Score (0 - 100)
     max_edge = max(abs(fp - 50), abs(op - 50), abs(ph - pa) / 2)
     conf = min(int(round(55 + max_edge * 1.4)), 95)
 
