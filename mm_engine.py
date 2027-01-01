@@ -1,6 +1,7 @@
 import re
 import requests
 import numpy as np
+from datetime import datetime, timezone, timedelta
 from scipy.stats import poisson
 
 def parse_mm(s):
@@ -42,6 +43,14 @@ def eval_mm(mat, fav_side, hdp_s, ou_s):
             else: up += p
     return round(fp * 100, 1), round(dp * 100, 1), round(op * 100, 1), round(up * 100, 1)
 
+def to_mm_time(utc_str):
+    try:
+        dt_utc = datetime.strptime(utc_str[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+        dt_mm = dt_utc + timedelta(hours=6, minutes=30)
+        return dt_mm.strftime("%Y-%m-%d"), dt_mm.strftime("%I:%M %p")
+    except Exception:
+        return utc_str[:10], utc_str[11:16]
+
 def fetch_league_pack(lcode, token):
     if not token or lcode == "MANUAL":
         return {}, [], ""
@@ -61,21 +70,29 @@ def fetch_league_pack(lcode, token):
                         stats[nm] = {
                             "gf": round(row.get("goalsFor", 0) / pl, 2),
                             "ga": round(row.get("goalsAgainst", 0) / pl, 2),
-                            "form": round((pts / max(len(fm) * 3, 1)) * 100) if fm else 50
+                            "form": round((pts / max(len(fm) * 3, 1)) * 100) if fm else 50,
+                            "pos": row.get("position", 10)
                         }
         elif r1.status_code == 429:
-            warn = "⏳ API Rate Limit (429): ၁ မိနစ်ခန့် စောင့်ပြီးမှ လိဂ်ပြောင်းရွေးပါ။"
+            warn = "⏳ API Rate Limit (429): ၁ မိနစ်ခန့် စောင့်ပြီးမှ ပြန်လည်စစ်ဆေးပါ။"
     except Exception as e:
         warn = str(e)
     try:
         r2 = requests.get(f"https://{host}/v4/competitions/{lcode}/matches", headers=hdr, params={"status": "SCHEDULED,TIMED"}, timeout=10)
         if r2.status_code == 200:
-            for m in r2.json().get("matches", [])[:25]:
-                dt = m.get("utcDate", "")[:16].replace("T", " ")
+            for m in r2.json().get("matches", [])[:35]:
+                mm_date, mm_time = to_mm_time(m.get("utcDate", ""))
                 ht, at = m["homeTeam"]["name"], m["awayTeam"]["name"]
-                matches.append({"id": m["id"], "label": f"[{dt} UTC] {ht} vs {at}", "home": ht, "away": at})
-                stats.setdefault(ht, {"gf": 1.45, "ga": 1.35, "form": 50})
-                stats.setdefault(at, {"gf": 1.35, "ga": 1.45, "form": 50})
+                matches.append({
+                    "id": m["id"],
+                    "date": mm_date,
+                    "time": mm_time,
+                    "label": f"[{mm_date} • {mm_time}] {ht} vs {at}",
+                    "home": ht,
+                    "away": at
+                })
+                stats.setdefault(ht, {"gf": 1.45, "ga": 1.35, "form": 50, "pos": 10})
+                stats.setdefault(at, {"gf": 1.35, "ga": 1.45, "form": 50, "pos": 10})
     except Exception:
         pass
     return stats, matches, warn
@@ -166,3 +183,55 @@ def run_tipster_model(hd, ad, w, pre_match, fav_side, hdp_s, ou_s):
         "fp": fp, "dp": dp, "op": op, "up": up,
         "scores": scores, "conf": conf
     }
+
+def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
+    rows = []
+    default_pre = {
+        "h2h_edge": 0, "h_att_out": False, "h_def_out": False,
+        "a_att_out": False, "a_def_out": False, "h_fatigue": False,
+        "a_fatigue": False, "h_must_win": False, "a_must_win": False
+    }
+    for m in matches:
+        if target_date != "ALL" and m["date"] != target_date:
+            continue
+        ht, at = m["home"], m["away"]
+        hs = stats.get(ht, {"gf": 1.45, "ga": 1.35, "form": 50, "pos": 10})
+        as_ = stats.get(at, {"gf": 1.35, "ga": 1.45, "form": 50, "pos": 10})
+
+        res = run_tipster_model(
+            {"gf": hs["gf"], "ga": hs["ga"], "xg": hs["gf"], "xga": hs["ga"], "form": hs["form"]},
+            {"gf": as_["gf"], "ga": as_["ga"], "xg": as_["gf"], "xga": as_["ga"], "form": as_["form"]},
+            weights, default_pre, "Home (အိမ်ကွင်း)", "0=50", "2+50"
+        )
+
+        # နိုင်ခြေအမြင့်ဆုံးဘက် တွက်ချက်ခြင်း
+        if res["ph"] >= res["pa"]:
+            win_team = f"🏠 {ht}"
+            win_pct = res["ph"]
+            pos_gap = max(0, as_.get("pos", 10) - hs.get("pos", 10))
+            form_val = hs["form"]
+        else:
+            win_team = f"✈️ {at}"
+            win_pct = res["pa"]
+            pos_gap = max(0, hs.get("pos", 10) - as_.get("pos", 10))
+            form_val = as_["form"]
+
+        # ထိုးသားအများဆုံး ဖြစ်နိုင်ခြေ Index (အသင်းကြီး/ဇယားထိပ်ပိုင်း + လက်ရှိခြေစွမ်း + AI နိုင်ခြေ)
+        public_heat = min(int(round((win_pct * 0.55) + (form_val * 0.25) + (pos_gap * 1.3))), 99)
+        if public_heat >= 75:
+            heat_badge = f"🔥 အလွန်များ ({public_heat}%)"
+        elif public_heat >= 60:
+            heat_badge = f"⚡ များသည် ({public_heat}%)"
+        else:
+            heat_badge = f"⚖️ ပုံမှန် ({public_heat}%)"
+
+        rows.append({
+            "label": m["label"],
+            "ရက်စွဲ (MMT)": m["date"],
+            "အချိန်": m["time"],
+            "ပွဲစဉ်": f"{ht} vs {at}",
+            "နိုင်ခြေအမြင့်ဆုံးအသင်း": win_team,
+            "အနိုင်ရနိုင်ခြေ (%)": win_pct,
+            "ထိုးသားအများဆုံး အခြေအနေ": heat_badge,
+            "public_score": public_heat,
+            "AI ခန့်မှန်းကြေး": f"{res['ai_fav'].split()[0]} ({res['f_mm']})",
