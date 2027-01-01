@@ -57,26 +57,38 @@ def fetch_league_pack(lcode, token):
         r1 = requests.get(f"https://{host}/v4/competitions/{lcode}/standings", headers=hdr, timeout=10)
         if r1.status_code == 200:
             for g in r1.json().get("standings", []):
-                st_type = g.get("type")
-                for r in g.get("table", []):
-                    nm, pl = r["team"]["name"], r.get("playedGames", 0)
-                    stats.setdefault(nm, empty_t())
-                    if st_type in ["TOTAL", "HOME", "AWAY"]:
-                        stats[nm][st_type] = {"p": pl, "w": r.get("won", 0), "d": r.get("draw", 0), "l": r.get("lost", 0), "gf": r.get("goalsFor", 0), "ga": r.get("goalsAgainst", 0), "pts": r.get("points", 0)}
-                    if st_type == "TOTAL":
+                if g.get("type") == "TOTAL":
+                    for r in g.get("table", []):
+                        nm, pl = r["team"]["name"], r.get("playedGames", 0)
+                        stats.setdefault(nm, empty_t())
+                        stats[nm]["TOTAL"] = {"p": pl, "w": r.get("won", 0), "d": r.get("draw", 0), "l": r.get("lost", 0), "gf": r.get("goalsFor", 0), "ga": r.get("goalsAgainst", 0), "pts": r.get("points", 0)}
                         fm = (r.get("form", "") or "").replace(",", "")
                         pts_f = sum(3 if c == "W" else (1 if c == "D" else 0) for c in fm)
                         stats[nm].update({"gf": round(r.get("goalsFor", 0)/max(pl, 1), 2), "ga": round(r.get("goalsAgainst", 0)/max(pl, 1), 2), "form": round((pts_f/max(len(fm)*3, 1))*100) if fm else 50, "pos": r.get("position", 10)})
         elif r1.status_code == 429: warn = "⏳ API Rate Limit (429): ၁ မိနစ်ခန့် စောင့်ပြီးမှ ပြန်လည်စစ်ဆေးပါ။"
     except Exception as e: warn = str(e)
     try:
-        r2 = requests.get(f"https://{host}/v4/competitions/{lcode}/matches", headers=hdr, params={"status": "SCHEDULED,TIMED"}, timeout=10)
+        r2 = requests.get(f"https://{host}/v4/competitions/{lcode}/matches", headers=hdr, timeout=12)
         if r2.status_code == 200:
-            for m in r2.json().get("matches", [])[:35]:
-                dt, tm = to_mm_time(m.get("utcDate", ""))
+            for m in r2.json().get("matches", []):
+                st_m = m.get("status")
                 ht, at = m["homeTeam"]["name"], m["awayTeam"]["name"]
-                matches.append({"id": m["id"], "date": dt, "time": tm, "label": f"[{dt} • {tm}] {ht} vs {at}", "home": ht, "away": at})
                 stats.setdefault(ht, empty_t()); stats.setdefault(at, empty_t())
+                if st_m == "FINISHED":
+                    sc = m.get("score", {}).get("fullTime", {})
+                    hg, ag = sc.get("home"), sc.get("away")
+                    if hg is not None and ag is not None:
+                        stats[ht]["HOME"]["p"] += 1; stats[ht]["HOME"]["gf"] += hg; stats[ht]["HOME"]["ga"] += ag
+                        stats[at]["AWAY"]["p"] += 1; stats[at]["AWAY"]["gf"] += ag; stats[at]["AWAY"]["ga"] += hg
+                        if hg > ag:
+                            stats[ht]["HOME"]["w"] += 1; stats[ht]["HOME"]["pts"] += 3; stats[at]["AWAY"]["l"] += 1
+                        elif hg < ag:
+                            stats[at]["AWAY"]["w"] += 1; stats[at]["AWAY"]["pts"] += 3; stats[ht]["HOME"]["l"] += 1
+                        else:
+                            stats[ht]["HOME"]["d"] += 1; stats[ht]["HOME"]["pts"] += 1; stats[at]["AWAY"]["d"] += 1; stats[at]["AWAY"]["pts"] += 1
+                elif st_m in ["SCHEDULED", "TIMED"] and len(matches) < 35:
+                    dt, tm = to_mm_time(m.get("utcDate", ""))
+                    matches.append({"id": m["id"], "date": dt, "time": tm, "label": f"[{dt} • {tm}] {ht} vs {at}", "home": ht, "away": at})
     except Exception: pass
     return stats, matches, warn
 
@@ -149,8 +161,3 @@ def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
         aga = round(aw["ga"]/aw["p"], 2) if aw.get("p", 0) > 0 else as_["ga"]
         res = run_tipster_model({"gf": hgf, "ga": hga, "xg": hgf, "xga": hga, "form": hs["form"]}, {"gf": agf, "ga": aga, "xg": agf, "xga": aga, "form": as_["form"]}, weights, d_pre, "Home (အိမ်ကွင်း)", "0=50", "2+50")
         wt, wp, pg, fv = (f"🏠 {ht}", res["ph"], max(0, as_.get("pos", 10)-hs.get("pos", 10)), hs["form"]) if res["ph"] >= res["pa"] else (f"✈️ {at}", res["pa"], max(0, hs.get("pos", 10)-as_.get("pos", 10)), as_["form"])
-        ph_score = min(int(round(wp*0.55 + fv*0.25 + pg*1.3)), 99)
-        hb = f"🔥 အလွန်များ ({ph_score}%)" if ph_score >= 75 else (f"⚡ များသည် ({ph_score}%)" if ph_score >= 60 else f"⚖️ ပုံမှန် ({ph_score}%)")
-        rows.append({"label": m["label"], "ရက်စွဲ (MMT)": m["date"], "အချိန်": m["time"], "ပွဲစဉ်": f"{ht} vs {at}", "နိုင်ခြေအမြင့်ဆုံးအသင်း": wt, "အနိုင်ရနိုင်ခြေ (%)": wp, "ထိုးသားအများဆုံး အခြေအနေ": hb, "public_score": ph_score, "AI ခန့်မှန်းကြေး": f"{res['ai_fav'].split()[0]} ({res['f_mm']})", "ဂိုးပေါ်/အောက်": f"O/U {res['f_ou']} ({res['tot']} ဂိုး)", "ဖြစ်နိုင်ခြေရလဒ်": ", ".join(res["scores"])})
-    rows.sort(key=lambda x: x["အနိုင်ရနိုင်ခြေ (%)"], reverse=True)
-    return rows
