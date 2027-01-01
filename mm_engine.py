@@ -61,17 +61,30 @@ def fetch_league_pack(lcode, token):
         r1 = requests.get(f"https://{host}/v4/competitions/{lcode}/standings", headers=hdr, timeout=10)
         if r1.status_code == 200:
             for g in r1.json().get("standings", []):
-                if g.get("type") == "TOTAL":
-                    for row in g.get("table", []):
-                        nm, pl = row["team"]["name"], max(row.get("playedGames", 1), 1)
+                stype = g.get("type")  # TOTAL, HOME, AWAY
+                for row in g.get("table", []):
+                    nm = row["team"]["name"]
+                    stats.setdefault(nm, {
+                        "gf": 1.4, "ga": 1.3, "form": 50, "pos": 10,
+                        "TOTAL": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0},
+                        "HOME": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0},
+                        "AWAY": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}
+                    })
+                    pl = row.get("playedGames", 0)
+                    rec = {
+                        "p": pl, "w": row.get("won", 0), "d": row.get("draw", 0), "l": row.get("lost", 0),
+                        "gf": row.get("goalsFor", 0), "ga": row.get("goalsAgainst", 0), "pts": row.get("points", 0)
+                    }
+                    if stype in ["TOTAL", "HOME", "AWAY"]:
+                        stats[nm][stype] = rec
+                    if stype == "TOTAL":
+                        p_safe = max(pl, 1)
                         fm = (row.get("form", "") or "").replace(",", "")
-                        pts = sum(3 if c == "W" else (1 if c == "D" else 0) for c in fm)
-                        stats[nm] = {
-                            "gf": round(row.get("goalsFor", 0) / pl, 2),
-                            "ga": round(row.get("goalsAgainst", 0) / pl, 2),
-                            "form": round((pts / max(len(fm) * 3, 1)) * 100) if fm else 50,
-                            "pos": row.get("position", 10)
-                        }
+                        pts_f = sum(3 if c == "W" else (1 if c == "D" else 0) for c in fm)
+                        stats[nm]["gf"] = round(row.get("goalsFor", 0) / p_safe, 2)
+                        stats[nm]["ga"] = round(row.get("goalsAgainst", 0) / p_safe, 2)
+                        stats[nm]["form"] = round((pts_f / max(len(fm) * 3, 1)) * 100) if fm else 50
+                        stats[nm]["pos"] = row.get("position", 10)
         elif r1.status_code == 429:
             warn = "⏳ API Rate Limit (429): ၁ မိနစ်ခန့် စောင့်ပြီးမှ ပြန်လည်စစ်ဆေးပါ။"
     except Exception as e:
@@ -83,18 +96,24 @@ def fetch_league_pack(lcode, token):
                 mm_date, mm_time = to_mm_time(m.get("utcDate", ""))
                 ht, at = m["homeTeam"]["name"], m["awayTeam"]["name"]
                 matches.append({"id": m["id"], "date": mm_date, "time": mm_time, "label": f"[{mm_date} • {mm_time}] {ht} vs {at}", "home": ht, "away": at})
-                stats.setdefault(ht, {"gf": 1.45, "ga": 1.35, "form": 50, "pos": 10})
-                stats.setdefault(at, {"gf": 1.35, "ga": 1.45, "form": 50, "pos": 10})
+                for t in [ht, at]:
+                    stats.setdefault(t, {
+                        "gf": 1.4, "ga": 1.35, "form": 50, "pos": 10,
+                        "TOTAL": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0},
+                        "HOME": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0},
+                        "AWAY": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}
+                    })
     except Exception:
         pass
     return stats, matches, warn
 
-def fetch_h2h_history(match_id, home_name, token):
+def fetch_h2h_history(match_id, home_name, away_name, token):
     if not token or not match_id:
-        return [], 0, 2.5
+        return [], 0, 2.5, {}
     host = "api." + "football-data" + ".org"
     hdr = {"X-Auth-Token": token.strip()}
     records, h_pts, tot_pts, tot_goals = [], 0, 0, 0
+    ven_summary = {"h_home_w": 0, "h_home_d": 0, "h_home_l": 0, "h_away_w": 0, "h_away_d": 0, "h_away_l": 0}
     try:
         r = requests.get(f"https://{host}/v4/matches/{match_id}/head2head", headers=hdr, params={"limit": 10}, timeout=10)
         if r.status_code == 200:
@@ -104,18 +123,23 @@ def fetch_h2h_history(match_id, home_name, token):
                 if hg is None or ag is None:
                     continue
                 ht, at = m["homeTeam"]["name"], m["awayTeam"]["name"]
-                records.append({"ရက်စွဲ": m.get("utcDate", "")[:10], "အိမ်ရှင်": ht, "ရလဒ်": f"{hg} - {ag}", "ဧည့်သည်": at})
+                venue_tag = f"{home_name} အိမ်ကွင်း" if ht == home_name else f"{away_name} အိမ်ကွင်း"
+                records.append({"ရက်စွဲ": m.get("utcDate", "")[:10], "ကွင်းအခြေအနေ": venue_tag, "အိမ်ရှင်": ht, "ရလဒ်": f"{hg} - {ag}", "ဧည့်သည်": at})
                 tot_goals += (hg + ag)
                 tot_pts += 3
-                if (ht == home_name and hg > ag) or (at == home_name and ag > hg):
-                    h_pts += 3
-                elif hg == ag:
-                    h_pts += 1
+                if ht == home_name:
+                    if hg > ag: h_pts += 3; ven_summary["h_home_w"] += 1
+                    elif hg == ag: h_pts += 1; ven_summary["h_home_d"] += 1
+                    else: ven_summary["h_home_l"] += 1
+                else:
+                    if ag > hg: h_pts += 3; ven_summary["h_away_w"] += 1
+                    elif hg == ag: h_pts += 1; ven_summary["h_away_d"] += 1
+                    else: ven_summary["h_away_l"] += 1
     except Exception:
         pass
     if not records:
-        return [], 0, 2.5
-    return records, int(round(((h_pts / tot_pts) - 0.5) * 100)), round(tot_goals / len(records), 2)
+        return [], 0, 2.5, ven_summary
+    return records, int(round(((h_pts / tot_pts) - 0.5) * 100)), round(tot_goals / len(records), 2), ven_summary
 
 def run_tipster_model(hd, ad, w, pre_match, fav_side, hdp_s, ou_s):
     wx, lg = w["xg"], 1.42
@@ -154,13 +178,8 @@ def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
         ht, at = m["home"], m["away"]
         hs = stats.get(ht, {"gf": 1.45, "ga": 1.35, "form": 50, "pos": 10})
         as_ = stats.get(at, {"gf": 1.35, "ga": 1.45, "form": 50, "pos": 10})
-        res = run_tipster_model({"gf": hs["gf"], "ga": hs["ga"], "xg": hs["gf"], "xga": hs["ga"], "form": hs["form"]}, {"gf": as_["gf"], "ga": as_["ga"], "xg": as_["gf"], "xga": as_["ga"], "form": as_["form"]}, weights, default_pre, "Home (အိမ်ကွင်း)", "0=50", "2+50")
-        if res["ph"] >= res["pa"]:
-            win_team, win_pct, pos_gap, form_val = f"🏠 {ht}", res["ph"], max(0, as_.get("pos", 10) - hs.get("pos", 10)), hs["form"]
-        else:
-            win_team, win_pct, pos_gap, form_val = f"✈️ {at}", res["pa"], max(0, hs.get("pos", 10) - as_.get("pos", 10)), as_["form"]
-        public_heat = min(int(round((win_pct * 0.55) + (form_val * 0.25) + (pos_gap * 1.3))), 99)
-        heat_badge = f"🔥 အလွန်များ ({public_heat}%)" if public_heat >= 75 else (f"⚡ များသည် ({public_heat}%)" if public_heat >= 60 else f"⚖️ ပုံမှန် ({public_heat}%)")
-        rows.append({"label": m["label"], "ရက်စွဲ (MMT)": m["date"], "အချိန်": m["time"], "ပွဲစဉ်": f"{ht} vs {at}", "နိုင်ခြေအမြင့်ဆုံးအသင်း": win_team, "အနိုင်ရနိုင်ခြေ (%)": win_pct, "ထိုးသားအများဆုံး အခြေအနေ": heat_badge, "public_score": public_heat, "AI ခန့်မှန်းကြေး": f"{res['ai_fav'].split()[0]} ({res['f_mm']})", "ဂိုးပေါ်/အောက်": f"O/U {res['f_ou']} ({res['tot']} ဂိုး)", "ဖြစ်နိုင်ခြေရလဒ်": ", ".join(res["scores"])})
-    rows.sort(key=lambda x: x["အနိုင်ရနိုင်ခြေ (%)"], reverse=True)
-    return rows
+        # အိမ်ကွင်း/အဝေးကွင်း သီးသန့် ဂိုးနှုန်းများ ရှိပါက ပိုမိုတိကျစေရန် အသုံးပြုခြင်း
+        h_home_rec = hs.get("HOME", {})
+        a_away_rec = as_.get("AWAY", {})
+        h_gf_use = round(h_home_rec["gf"] / h_home_rec["p"], 2) if h_home_rec.get("p", 0) > 0 else hs["gf"]
+        h_ga_use = round(h_home_rec["ga"] / h_home_rec["p"], 2) if h_home_rec.get("p", 0) > 0 else hs["ga"]
