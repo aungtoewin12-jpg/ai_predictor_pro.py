@@ -30,17 +30,33 @@ def eval_mm(mat, fav_side, hdp_s, ou_s):
         for j in range(9):
             p = mat[i, j]
             mh = ((i - j) if "Home" in fav_side else (j - i)) - hdp
-            if mh > 0.25: fp += p
-            elif mh > 0: fp += p * 0.75; dp += p * 0.25
-            elif mh == 0: fp += p * 0.5; dp += p * 0.5
-            elif mh >= -0.25: fp += p * 0.25; dp += p * 0.75
-            else: dp += p
+            if mh > 0.25:
+                fp += p
+            elif mh > 0:
+                fp += p * 0.75
+                dp += p * 0.25
+            elif mh == 0:
+                fp += p * 0.5
+                dp += p * 0.5
+            elif mh >= -0.25:
+                fp += p * 0.25
+                dp += p * 0.75
+            else:
+                dp += p
             mo = (i + j) - ou
-            if mo > 0.25: op += p
-            elif mo > 0: op += p * 0.75; up += p * 0.25
-            elif mo == 0: op += p * 0.5; up += p * 0.5
-            elif mo >= -0.25: op += p * 0.25; up += p * 0.75
-            else: up += p
+            if mo > 0.25:
+                op += p
+            elif mo > 0:
+                op += p * 0.75
+                up += p * 0.25
+            elif mo == 0:
+                op += p * 0.5
+                up += p * 0.5
+            elif mo >= -0.25:
+                op += p * 0.25
+                up += p * 0.75
+            else:
+                up += p
     return round(fp * 100, 1), round(dp * 100, 1), round(op * 100, 1), round(up * 100, 1)
 
 def to_mm_time(utc_str):
@@ -143,14 +159,22 @@ def run_tipster_model(hd, ad, w, pre_match, fav_side, hdp_s, ou_s):
     lh = (ha / lg) * (adb / lg) * lg * w["home"] * h_form_m * h_h2h_m
     la = (aa / lg) * (hdb / lg) * lg * a_form_m * a_h2h_m
 
-    if pre_match["h_att_out"]: lh *= 0.85
-    if pre_match["h_def_out"]: la *= 1.15
-    if pre_match["a_att_out"]: la *= 0.85
-    if pre_match["a_def_out"]: lh *= 1.15
-    if pre_match["h_fatigue"]: lh *= 0.92
-    if pre_match["a_fatigue"]: la *= 0.92
-    if pre_match["h_must_win"]: lh *= 1.08
-    if pre_match["a_must_win"]: la *= 1.08
+    if pre_match["h_att_out"]:
+        lh *= 0.85
+    if pre_match["h_def_out"]:
+        la *= 1.15
+    if pre_match["a_att_out"]:
+        la *= 0.85
+    if pre_match["a_def_out"]:
+        lh *= 1.15
+    if pre_match["h_fatigue"]:
+        lh *= 0.92
+    if pre_match["a_fatigue"]:
+        la *= 0.92
+    if pre_match["h_must_win"]:
+        lh *= 1.08
+    if pre_match["a_must_win"]:
+        la *= 1.08
 
     lh, la = max(lh, 0.15), max(la, 0.15)
 
@@ -158,11 +182,16 @@ def run_tipster_model(hd, ad, w, pre_match, fav_side, hdp_s, ou_s):
     rho = -0.13
     for i in range(9):
         for j in range(9):
-            if i == 0 and j == 0: dc = 1 - (lh * la * rho)
-            elif i == 0 and j == 1: dc = 1 + (lh * rho)
-            elif i == 1 and j == 0: dc = 1 + (la * rho)
-            elif i == 1 and j == 1: dc = 1 - rho
-            else: dc = 1.0
+            if i == 0 and j == 0:
+                dc = 1 - (lh * la * rho)
+            elif i == 0 and j == 1:
+                dc = 1 + (lh * rho)
+            elif i == 1 and j == 0:
+                dc = 1 + (la * rho)
+            elif i == 1 and j == 1:
+                dc = 1 - rho
+            else:
+                dc = 1.0
             mat[i, j] = poisson.pmf(i, lh) * poisson.pmf(j, la) * dc
     mat /= np.sum(mat)
 
@@ -204,7 +233,6 @@ def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
             weights, default_pre, "Home (အိမ်ကွင်း)", "0=50", "2+50"
         )
 
-        # နိုင်ခြေအမြင့်ဆုံးဘက် တွက်ချက်ခြင်း
         if res["ph"] >= res["pa"]:
             win_team = f"🏠 {ht}"
             win_pct = res["ph"]
@@ -216,7 +244,6 @@ def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
             pos_gap = max(0, hs.get("pos", 10) - as_.get("pos", 10))
             form_val = as_["form"]
 
-        # ထိုးသားအများဆုံး ဖြစ်နိုင်ခြေ Index (အသင်းကြီး/ဇယားထိပ်ပိုင်း + လက်ရှိခြေစွမ်း + AI နိုင်ခြေ)
         public_heat = min(int(round((win_pct * 0.55) + (form_val * 0.25) + (pos_gap * 1.3))), 99)
         if public_heat >= 75:
             heat_badge = f"🔥 အလွန်များ ({public_heat}%)"
@@ -230,8 +257,3 @@ def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
             "ရက်စွဲ (MMT)": m["date"],
             "အချိန်": m["time"],
             "ပွဲစဉ်": f"{ht} vs {at}",
-            "နိုင်ခြေအမြင့်ဆုံးအသင်း": win_team,
-            "အနိုင်ရနိုင်ခြေ (%)": win_pct,
-            "ထိုးသားအများဆုံး အခြေအနေ": heat_badge,
-            "public_score": public_heat,
-            "AI ခန့်မှန်းကြေး": f"{res['ai_fav'].split()[0]} ({res['f_mm']})",
