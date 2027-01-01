@@ -80,12 +80,9 @@ def fetch_league_pack(lcode, token):
                     if hg is not None and ag is not None:
                         stats[ht]["HOME"]["p"] += 1; stats[ht]["HOME"]["gf"] += hg; stats[ht]["HOME"]["ga"] += ag
                         stats[at]["AWAY"]["p"] += 1; stats[at]["AWAY"]["gf"] += ag; stats[at]["AWAY"]["ga"] += hg
-                        if hg > ag:
-                            stats[ht]["HOME"]["w"] += 1; stats[ht]["HOME"]["pts"] += 3; stats[at]["AWAY"]["l"] += 1
-                        elif hg < ag:
-                            stats[at]["AWAY"]["w"] += 1; stats[at]["AWAY"]["pts"] += 3; stats[ht]["HOME"]["l"] += 1
-                        else:
-                            stats[ht]["HOME"]["d"] += 1; stats[ht]["HOME"]["pts"] += 1; stats[at]["AWAY"]["d"] += 1; stats[at]["AWAY"]["pts"] += 1
+                        if hg > ag: stats[ht]["HOME"]["w"] += 1; stats[ht]["HOME"]["pts"] += 3; stats[at]["AWAY"]["l"] += 1
+                        elif hg < ag: stats[at]["AWAY"]["w"] += 1; stats[at]["AWAY"]["pts"] += 3; stats[ht]["HOME"]["l"] += 1
+                        else: stats[ht]["HOME"]["d"] += 1; stats[ht]["HOME"]["pts"] += 1; stats[at]["AWAY"]["d"] += 1; stats[at]["AWAY"]["pts"] += 1
                 elif st_m in ["SCHEDULED", "TIMED"] and len(matches) < 35:
                     dt, tm = to_mm_time(m.get("utcDate", ""))
                     matches.append({"id": m["id"], "date": dt, "time": tm, "label": f"[{dt} • {tm}] {ht} vs {at}", "home": ht, "away": at})
@@ -147,21 +144,13 @@ def run_tipster_model(hd, ad, w, pm, fav_side, hdp_s, ou_s):
     fp, dp, op, up = eval_mm(mat, fav_side, hdp_s, ou_s)
     scores = [f"{divmod(idx, 9)[0]}-{divmod(idx, 9)[1]}" for idx in np.argsort(mat.ravel())[::-1][:3]]
     conf = min(int(round(55 + max(abs(fp-50), abs(op-50), abs(ph-pa)/2)*1.4)), 95)
-    return {
-        "lh": round(lh, 2), "la": round(la, 2), "tot": round(lh+la, 2),
-        "ph": round(ph, 1), "pd": round(pd_p, 1), "pa": round(pa, 1),
-        "o25": round(o25, 1), "u25": round(u25, 1),
-        "ai_fav": "Home (အိမ်ကွင်း)" if lh>=la else "Away (အဝေးကွင်း)",
-        "f_mm": fmt_mm(lh-la), "f_ou": fmt_mm(lh+la),
-        "fp": fp, "dp": dp, "op": op, "up": up, "scores": scores, "conf": conf
-    }
+    return {"lh": round(lh, 2), "la": round(la, 2), "tot": round(lh+la, 2), "ph": round(ph, 1), "pd": round(pd_p, 1), "pa": round(pa, 1), "o25": round(o25, 1), "u25": round(u25, 1), "ai_fav": "Home (အိမ်ကွင်း)" if lh>=la else "Away (အဝေးကွင်း)", "f_mm": fmt_mm(lh-la), "f_ou": fmt_mm(lh+la), "fp": fp, "dp": dp, "op": op, "up": up, "scores": scores, "conf": conf}
 
 def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
     rows = []
     d_pre = {"h2h_edge": 0, "h_att_out": False, "h_def_out": False, "a_att_out": False, "a_def_out": False, "h_fatigue": False, "a_fatigue": False, "h_must_win": False, "a_must_win": False}
     for m in matches:
-        if target_date != "ALL" and m["date"] != target_date:
-            continue
+        if target_date != "ALL" and m["date"] != target_date: continue
         ht, at = m["home"], m["away"]
         hs, as_ = stats.get(ht, {"gf": 1.45, "ga": 1.35, "form": 50, "pos": 10}), stats.get(at, {"gf": 1.35, "ga": 1.45, "form": 50, "pos": 10})
         hm, aw = hs.get("HOME", {}), as_.get("AWAY", {})
@@ -170,4 +159,3 @@ def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
         agf = round(aw["gf"]/aw["p"], 2) if aw.get("p", 0) > 0 else as_["gf"]
         aga = round(aw["ga"]/aw["p"], 2) if aw.get("p", 0) > 0 else as_["ga"]
         res = run_tipster_model({"gf": hgf, "ga": hga, "xg": hgf, "xga": hga, "form": hs["form"]}, {"gf": agf, "ga": aga, "xg": agf, "xga": aga, "form": as_["form"]}, weights, d_pre, "Home (အိမ်ကွင်း)", "0=50", "2+50")
-        if res["ph"] >= res["pa"]:
