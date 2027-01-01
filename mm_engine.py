@@ -176,4 +176,3 @@ def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
         h_ga_use = round(h_home_rec["ga"] / h_home_rec["p"], 2) if h_home_rec.get("p", 0) > 0 else hs["ga"]
         a_gf_use = round(a_away_rec["gf"] / a_away_rec["p"], 2) if a_away_rec.get("p", 0) > 0 else as_["gf"]
         a_ga_use = round(a_away_rec["ga"] / a_away_rec["p"], 2) if a_away_rec.get("p", 0) > 0 else as_["ga"]
-
