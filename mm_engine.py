@@ -61,7 +61,7 @@ def fetch_league_pack(lcode, token):
         r1 = requests.get(f"https://{host}/v4/competitions/{lcode}/standings", headers=hdr, timeout=10)
         if r1.status_code == 200:
             for g in r1.json().get("standings", []):
-                stype = g.get("type")  # TOTAL, HOME, AWAY
+                stype = g.get("type")
                 for row in g.get("table", []):
                     nm = row["team"]["name"]
                     stats.setdefault(nm, {
@@ -71,10 +71,7 @@ def fetch_league_pack(lcode, token):
                         "AWAY": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}
                     })
                     pl = row.get("playedGames", 0)
-                    rec = {
-                        "p": pl, "w": row.get("won", 0), "d": row.get("draw", 0), "l": row.get("lost", 0),
-                        "gf": row.get("goalsFor", 0), "ga": row.get("goalsAgainst", 0), "pts": row.get("points", 0)
-                    }
+                    rec = {"p": pl, "w": row.get("won", 0), "d": row.get("draw", 0), "l": row.get("lost", 0), "gf": row.get("goalsFor", 0), "ga": row.get("goalsAgainst", 0), "pts": row.get("points", 0)}
                     if stype in ["TOTAL", "HOME", "AWAY"]:
                         stats[nm][stype] = rec
                     if stype == "TOTAL":
@@ -97,12 +94,7 @@ def fetch_league_pack(lcode, token):
                 ht, at = m["homeTeam"]["name"], m["awayTeam"]["name"]
                 matches.append({"id": m["id"], "date": mm_date, "time": mm_time, "label": f"[{mm_date} • {mm_time}] {ht} vs {at}", "home": ht, "away": at})
                 for t in [ht, at]:
-                    stats.setdefault(t, {
-                        "gf": 1.4, "ga": 1.35, "form": 50, "pos": 10,
-                        "TOTAL": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0},
-                        "HOME": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0},
-                        "AWAY": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}
-                    })
+                    stats.setdefault(t, {"gf": 1.4, "ga": 1.35, "form": 50, "pos": 10, "TOTAL": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}, "HOME": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}, "AWAY": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}})
     except Exception:
         pass
     return stats, matches, warn
@@ -178,8 +170,10 @@ def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
         ht, at = m["home"], m["away"]
         hs = stats.get(ht, {"gf": 1.45, "ga": 1.35, "form": 50, "pos": 10})
         as_ = stats.get(at, {"gf": 1.35, "ga": 1.45, "form": 50, "pos": 10})
-        # အိမ်ကွင်း/အဝေးကွင်း သီးသန့် ဂိုးနှုန်းများ ရှိပါက ပိုမိုတိကျစေရန် အသုံးပြုခြင်း
         h_home_rec = hs.get("HOME", {})
         a_away_rec = as_.get("AWAY", {})
         h_gf_use = round(h_home_rec["gf"] / h_home_rec["p"], 2) if h_home_rec.get("p", 0) > 0 else hs["gf"]
         h_ga_use = round(h_home_rec["ga"] / h_home_rec["p"], 2) if h_home_rec.get("p", 0) > 0 else hs["ga"]
+        a_gf_use = round(a_away_rec["gf"] / a_away_rec["p"], 2) if a_away_rec.get("p", 0) > 0 else as_["gf"]
+        a_ga_use = round(a_away_rec["ga"] / a_away_rec["p"], 2) if a_away_rec.get("p", 0) > 0 else as_["ga"]
+
