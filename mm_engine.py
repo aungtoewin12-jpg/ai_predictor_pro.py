@@ -50,12 +50,7 @@ def to_mm_time(utc_str):
         return utc_str[:10], utc_str[11:16]
 
 def empty_team():
-    return {
-        "gf": 1.4, "ga": 1.3, "form": 50, "pos": 10,
-        "TOTAL": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0},
-        "HOME": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0},
-        "AWAY": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}
-    }
+    return {"gf": 1.4, "ga": 1.3, "form": 50, "pos": 10, "TOTAL": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}, "HOME": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}, "AWAY": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}}
 
 def fetch_league_pack(lcode, token):
     if not token or lcode == "MANUAL":
