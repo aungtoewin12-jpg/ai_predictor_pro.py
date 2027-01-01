@@ -68,7 +68,7 @@ with tab1:
             st.dataframe(df_rank[display_cols], use_container_width=True, hide_index=True, column_config={"အနိုင်ရနိုင်ခြေ (%)": st.column_config.ProgressColumn("အနိုင်ရနိုင်ခြေ (%)", format="%.1f%%", min_value=0, max_value=100)})
 
             st.divider()
-            st.markdown("### 🔍 ဇယားထဲမှ ပွဲတစ်ပွဲချင်းစီကို ရွေးချယ်၍ အသေးစိတ် (Detail Analysis) ကြည့်ရန်")
+            st.markdown("### 🔍 အသေးစိတ် (Detail Analysis) ကြည့်ရန်")
             pick_from_table = st.selectbox("အသေးစိတ် ကြည့်ရှုလိုသည့် ပွဲစဉ်ကို ရွေးချယ်ပါ", [r["label"] for r in ranked_rows], key="table_detail_picker")
             st.session_state["selected_match_label"] = pick_from_table
 
