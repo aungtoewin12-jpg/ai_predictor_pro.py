@@ -1,4 +1,3 @@
-```python
 import os
 import pandas as pd
 import streamlit as st
@@ -45,9 +44,6 @@ tab1, tab2, tab3 = st.tabs([
     "🩺 Post-Match Diagnosis (Error Analysis)"
 ])
 
-# =====================================================================
-# TOP LEAGUE & DATA LOADER (Shared across Tabs)
-# =====================================================================
 c_top1, c_top2 = st.columns([2, 1])
 sel_lg = c_top1.selectbox("🏆 လိဂ်ရွေးချယ်ပါ (Select League)", list(LEAGUES.keys()))
 l_code = LEAGUES[sel_lg]
@@ -58,9 +54,6 @@ api_teams, up_matches, warn_msg = cached_league(l_code, api_token)
 if warn_msg:
     st.warning(warn_msg)
 
-# =====================================================================
-# TAB 1: DAILY RANKED SCANNER TABLE + QUICK DETAIL JUMP
-# =====================================================================
 with tab1:
     st.subheader("📅 နေ့ရက်အလိုက် နိုင်ခြေအမြင့်ဆုံး နှင့် ထိုးသားအများဆုံး ပွဲစဉ်များ")
 
@@ -104,13 +97,12 @@ with tab1:
             st.divider()
             st.markdown("### 🔍 ဇယားထဲမှ ပွဲတစ်ပွဲချင်းစီကို ရွေးချယ်၍ အသေးစိတ် (Detail Analysis) ကြည့်ရန်")
             pick_from_table = st.selectbox(
-                "အသေးစိတ် ကြည့်ရှုလိုသည့် ပွဲစဉ်ကို ရွေးချယ်ပါ (ရွေးချယ်ပြီးပါက ဒုတိယ Tab တွင် အပြည့်အစုံ ကြည့်နိုင်ပါသည်)",
+                "အသေးစိတ် ကြည့်ရှုလိုသည့် ပွဲစဉ်ကို ရွေးချယ်ပါ",
                 [r["label"] for r in ranked_rows],
                 key="table_detail_picker"
             )
             st.session_state["selected_match_label"] = pick_from_table
 
-            # Quick Detail Preview Card right below the table
             chosen_preview = next((m for m in up_matches if m["label"] == pick_from_table), None)
             if chosen_preview:
                 p_ht, p_at, p_id = chosen_preview["home"], chosen_preview["away"], chosen_preview["id"]
@@ -139,11 +131,8 @@ with tab1:
         else:
             st.info("ရွေးချယ်ထားသော နေ့ရက်အတွက် ပွဲစဉ် မရှိပါ။")
     else:
-        st.info("API မှ ပွဲစဉ်ဇယား မရရှိသေးပါ (သို့မဟုတ်) Manual Input ကို ရွေးချယ်ထားပါသည်။")
+        st.info("API မှ ပွဲစဉ်ဇယား မရရှိသေးပါ (သို့မဟုတ်) Manual Input ကို ရွေးချယ်ထားပါ။")
 
-# =====================================================================
-# TAB 2: FULL SINGLE MATCH DETAIL ANALYSIS & MYANMAR ODDS
-# =====================================================================
 with tab2:
     def_h, def_a, match_id = "Arsenal", "Chelsea", None
     if up_matches:
@@ -188,4 +177,12 @@ with tab2:
 
     h2h_recs, auto_h2h_edge, avg_h2h_g = cached_h2h(match_id, hn, api_token)
     with st.expander(f"📜 Head-to-Head (ထိပ်တိုက်တွေ့ဆုံမှု မှတ်တမ်း): {hn} vs {an}", expanded=bool(h2h_recs)):
-        if h2h_recs: 
+        if h2h_recs:
+            st.write(f"နောက်ဆုံး **{len(h2h_recs)}** ပွဲ တွေ့ဆုံမှုတွင် ပျမ်းမျှသွင်းဂိုး: **{avg_h2h_g} ဂိုး** | အိမ်ရှင် H2H အားသာချက်: **{auto_h2h_edge:+d}%**")
+            st.dataframe(pd.DataFrame(h2h_recs), use_container_width=True, hide_index=True)
+        else:
+            st.caption("API မှ H2H မှတ်တမ်း မရရှိသေးပါ (အောက်ပါ Slider တွင် ကိုယ်တိုင်ချိန်ညှိနိုင်ပါသည်)။")
+        h2h_edge = st.slider("H2H အားသာချက် ချိန်ညှိရန် (-50% Away to +50% Home)", -50, 50, int(auto_h2h_edge), key=f"h2h_{hn}_{an}")
+
+    st.subheader("📋 Pre-Match Data Analysis (ပွဲကြို အခြေအနေများ)")
+    pm1, pm2, pm3, pm4 = st.columns(4)
