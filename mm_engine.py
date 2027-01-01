@@ -151,13 +151,24 @@ def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
     rows = []
     d_pre = {"h2h_edge": 0, "h_att_out": False, "h_def_out": False, "a_att_out": False, "a_def_out": False, "h_fatigue": False, "a_fatigue": False, "h_must_win": False, "a_must_win": False}
     for m in matches:
-        if target_date != "ALL" and m["date"] != target_date: continue
+        if target_date != "ALL" and m["date"] != target_date:
+            continue
         ht, at = m["home"], m["away"]
-        hs, as_ = stats.get(ht, {"gf": 1.45, "ga": 1.35, "form": 50, "pos": 10}), stats.get(at, {"gf": 1.35, "ga": 1.45, "form": 50, "pos": 10})
+        hs = stats.get(ht, {"gf": 1.45, "ga": 1.35, "form": 50, "pos": 10})
+        as_ = stats.get(at, {"gf": 1.35, "ga": 1.45, "form": 50, "pos": 10})
         hm, aw = hs.get("HOME", {}), as_.get("AWAY", {})
-        hgf = round(hm["gf"]/hm["p"], 2) if hm.get("p", 0) > 0 else hs["gf"]
-        hga = round(hm["ga"]/hm["p"], 2) if hm.get("p", 0) > 0 else hs["ga"]
-        agf = round(aw["gf"]/aw["p"], 2) if aw.get("p", 0) > 0 else as_["gf"]
-        aga = round(aw["ga"]/aw["p"], 2) if aw.get("p", 0) > 0 else as_["ga"]
+        hgf = round(hm["gf"] / hm["p"], 2) if hm.get("p", 0) > 0 else hs["gf"]
+        hga = round(hm["ga"] / hm["p"], 2) if hm.get("p", 0) > 0 else hs["ga"]
+        agf = round(aw["gf"] / aw["p"], 2) if aw.get("p", 0) > 0 else as_["gf"]
+        aga = round(aw["ga"] / aw["p"], 2) if aw.get("p", 0) > 0 else as_["ga"]
         res = run_tipster_model({"gf": hgf, "ga": hga, "xg": hgf, "xga": hga, "form": hs["form"]}, {"gf": agf, "ga": aga, "xg": agf, "xga": aga, "form": as_["form"]}, weights, d_pre, "Home (အိမ်ကွင်း)", "0=50", "2+50")
-        wt, wp, pg, fv = (f"🏠 {ht}", res["ph"], max(0, as_.get("pos", 10)-hs.get("pos", 10)), hs["form"]) if res["ph"] >= res["pa"] else (f"✈️ {at}", res["pa"], max(0, hs.get("pos", 10)-as_.get("pos", 10)), as_["form"])
+        if res["ph"] >= res["pa"]:
+            wt, wp, pg, fv = f"🏠 {ht}", res["ph"], max(0, as_.get("pos", 10) - hs.get("pos", 10)), hs["form"]
+        else:
+            wt, wp, pg, fv = f"✈️ {at}", res["pa"], max(0, hs.get("pos", 10) - as_.get("pos", 10)), as_["form"]
+        ph_score = min(int(round(wp * 0.55 + fv * 0.25 + pg * 1.3)), 99)
+        hb = f"🔥 အလွန်များ ({ph_score}%)" if ph_score >= 75 else (f"⚡ များသည် ({ph_score}%)" if ph_score >= 60 else f"⚖️ ပုံမှန် ({ph_score}%)")
+        rows.append({"label": m["label"], "ရက်စွဲ (MMT)": m["date"], "အချိန်": m["time"], "ပွဲစဉ်": f"{ht} vs {at}", "နိုင်ခြေအမြင့်ဆုံးအသင်း": wt, "အနိုင်ရနိုင်ခြေ (%)": wp, "ထိုးသားအများဆုံး အခြေအနေ": hb, "public_score": ph_score, "AI ခန့်မှန်းကြေး": f"{res['ai_fav'].split()[0]} ({res['f_mm']})", "ဂိုးပေါ်/အောက်": f"O/U {res['f_ou']} ({res['tot']} ဂိုး)", "ဖြစ်နိုင်ခြေရလဒ်": ", ".join(res["scores"])})
+    rows.sort(key=lambda x: x["အနိုင်ရနိုင်ခြေ (%)"], reverse=True)
+    return rows
+
