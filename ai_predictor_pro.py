@@ -5,7 +5,7 @@ from mm_engine import fetch_league_pack, fetch_h2h_history, run_tipster_model, s
 
 st.set_page_config(page_title="AI Football Tipster Pro", page_icon="⚽", layout="wide")
 st.title("⚽ AI Football Tipster & Daily Match Scanner")
-st.caption("နေ့ရက်အလိုက် ထိုးသားအများဆုံးနှင့် နိုင်ခြေအမြင့်ဆုံး ပွဲစဉ်ဇယား • ပွဲတစ်ပွဲချင်းစီ Detail Analysis & မြန်မာကြေး နှိုင်းယှဉ်ချက်")
+st.caption("နေ့ရက်အလိုက် ထိုးသားအများဆုံးနှင့် နိုင်ခြေအမြင့်ဆုံး ပွဲစဉ်ဇယား • အိမ်ကွင်း/အဝေးကွင်း ရမှတ်/ဂိုး မှတ်တမ်း & မြန်မာကြေး")
 
 LEAGUES = {"Premier League (PL)": "PL", "La Liga (PD)": "PD", "Bundesliga (BL1)": "BL1", "Serie A (SA)": "SA", "Ligue 1 (FL1)": "FL1", "Champions League (CL)": "CL", "Championship (ELC)": "ELC", "Eredivisie (DED)": "DED", "Primeira Liga (PPL)": "PPL", "Manual Input (ကိုယ်တိုင်ထည့်မည်)": "MANUAL"}
 
@@ -22,8 +22,38 @@ def cached_league(lcode, token):
     return fetch_league_pack(lcode, token)
 
 @st.cache_data(ttl=3600)
-def cached_h2h(mid, hname, token):
-    return fetch_h2h_history(mid, hname, token)
+def cached_h2h(mid, hname, aname, token):
+    return fetch_h2h_history(mid, hname, aname, token)
+
+def render_venue_and_h2h_tables(hn, an, api_teams, h2h_r, ven_sum):
+    """အိမ်ကွင်း/အဝေးကွင်း စုစုပေါင်းသွင်းဂိုး/ပေးဂိုး/ရမှတ် နှင့် H2H ဇယားများ ပြသခြင်း"""
+    st.markdown("#### 📊 ကန်ပြီးသမျှ ပွဲစဉ်များ၏ အိမ်ကွင်း / အဝေးကွင်း ရလဒ်နှင့် ရမှတ်ဇယား")
+    h_info = api_teams.get(hn, {})
+    a_info = api_teams.get(an, {})
+    h_tot = h_info.get("TOTAL", {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0})
+    h_hm = h_info.get("HOME", {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0})
+    h_aw = h_info.get("AWAY", {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0})
+
+    a_tot = a_info.get("TOTAL", {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0})
+    a_hm = a_info.get("HOME", {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0})
+    a_aw = a_info.get("AWAY", {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0})
+
+    rec_rows = [
+        {"အသင်း": f"🏠 {hn}", "အမျိုးအစား": "အိမ်ကွင်း သီးသန့် (Home)", "ပွဲပေါင်း": h_hm["p"], "နိုင်-သရေ-ရှုံး": f"{h_hm['w']}-{h_hm['d']}-{h_hm['l']}", "သွင်းဂိုး စုစုပေါင်း": h_hm["gf"], "ပေးဂိုး စုစုပေါင်း": h_hm["ga"], "ဂိုးကွာခြားချက်": f"{h_hm['gf'] - h_hm['ga']:+d}", "ရမှတ် (Pts)": h_hm["pts"]},
+        {"အသင်း": f"🏠 {hn}", "အမျိုးအစား": "အဝေးကွင်း သီးသန့် (Away)", "ပွဲပေါင်း": h_aw["p"], "နိုင်-သရေ-ရှုံး": f"{h_aw['w']}-{h_aw['d']}-{h_aw['l']}", "သွင်းဂိုး စုစုပေါင်း": h_aw["gf"], "ပေးဂိုး စုစုပေါင်း": h_aw["ga"], "ဂိုးကွာခြားချက်": f"{h_aw['gf'] - h_aw['ga']:+d}", "ရမှတ် (Pts)": h_aw["pts"]},
+        {"အသင်း": f"🏠 {hn}", "အမျိုးအစား": "စုစုပေါင်း (Total)", "ပွဲပေါင်း": h_tot["p"], "နိုင်-သရေ-ရှုံး": f"{h_tot['w']}-{h_tot['d']}-{h_tot['l']}", "သွင်းဂိုး စုစုပေါင်း": h_tot["gf"], "ပေးဂိုး စုစုပေါင်း": h_tot["ga"], "ဂိုးကွာခြားချက်": f"{h_tot['gf'] - h_tot['ga']:+d}", "ရမှတ် (Pts)": h_tot["pts"]},
+        {"အသင်း": f"✈️ {an}", "အမျိုးအစား": "အိမ်ကွင်း သီးသန့် (Home)", "ပွဲပေါင်း": a_hm["p"], "နိုင်-သရေ-ရှုံး": f"{a_hm['w']}-{a_hm['d']}-{a_hm['l']}", "သွင်းဂိုး စုစုပေါင်း": a_hm["gf"], "ပေးဂိုး စုစုပေါင်း": a_hm["ga"], "ဂိုးကွာခြားချက်": f"{a_hm['gf'] - a_hm['ga']:+d}", "ရမှတ် (Pts)": a_hm["pts"]},
+        {"အသင်း": f"✈️ {an}", "အမျိုးအစား": "အဝေးကွင်း သီးသန့် (Away)", "ပွဲပေါင်း": a_aw["p"], "နိုင်-သရေ-ရှုံး": f"{a_aw['w']}-{a_aw['d']}-{a_aw['l']}", "သွင်းဂိုး စုစုပေါင်း": a_aw["gf"], "ပေးဂိုး စုစုပေါင်း": a_aw["ga"], "ဂိုးကွာခြားချက်": f"{a_aw['gf'] - a_aw['ga']:+d}", "ရမှတ် (Pts)": a_aw["pts"]},
+        {"အသင်း": f"✈️ {an}", "အမျိုးအစား": "စုစုပေါင်း (Total)", "ပွဲပေါင်း": a_tot["p"], "နိုင်-သရေ-ရှုံး": f"{a_tot['w']}-{a_tot['d']}-{a_tot['l']}", "သွင်းဂိုး စုစုပေါင်း": a_tot["gf"], "ပေးဂိုး စုစုပေါင်း": a_tot["ga"], "ဂိုးကွာခြားချက်": f"{a_tot['gf'] - a_tot['ga']:+d}", "ရမှတ် (Pts)": a_tot["pts"]}
+    ]
+    st.dataframe(pd.DataFrame(rec_rows), use_container_width=True, hide_index=True)
+
+    if h2h_r:
+        st.markdown(f"#### 📜 ထိပ်တိုက်တွေ့ဆုံမှု ရလဒ်များ (အိမ်ကွင်း / အဝေးကွင်း ခွဲခြားချက်): {hn} vs {an}")
+        hc1, hc2 = st.columns(2)
+        hc1.info(f"🏠 **{hn} အိမ်ကွင်းတွင် တွေ့ဆုံမှု:** {hn} နိုင် **{ven_sum.get('h_home_w', 0)}** ပွဲ • သရေ **{ven_sum.get('h_home_d', 0)}** ပွဲ • {an} နိုင် **{ven_sum.get('h_home_l', 0)}** ပွဲ")
+        hc2.info(f"✈️ **{an} အိမ်ကွင်းတွင် တွေ့ဆုံမှု:** {hn} နိုင် **{ven_sum.get('h_away_w', 0)}** ပွဲ • သရေ **{ven_sum.get('h_away_d', 0)}** ပွဲ • {an} နိုင် **{ven_sum.get('h_away_l', 0)}** ပွဲ")
+        st.dataframe(pd.DataFrame(h2h_r), use_container_width=True, hide_index=True)
 
 st.sidebar.header("⚙️ Model Feature Weights")
 weights = {
@@ -68,7 +98,7 @@ with tab1:
             st.dataframe(df_rank[display_cols], use_container_width=True, hide_index=True, column_config={"အနိုင်ရနိုင်ခြေ (%)": st.column_config.ProgressColumn("အနိုင်ရနိုင်ခြေ (%)", format="%.1f%%", min_value=0, max_value=100)})
 
             st.divider()
-            st.markdown("### 🔍 အသေးစိတ် (Detail Analysis) ကြည့်ရန်")
+            st.markdown("### 🔍 ဇယားထဲမှ ပွဲတစ်ပွဲချင်းစီကို ရွေးချယ်၍ အသေးစိတ် (Detail Analysis) ကြည့်ရန်")
             pick_from_table = st.selectbox("အသေးစိတ် ကြည့်ရှုလိုသည့် ပွဲစဉ်ကို ရွေးချယ်ပါ", [r["label"] for r in ranked_rows], key="table_detail_picker")
             st.session_state["selected_match_label"] = pick_from_table
 
@@ -77,8 +107,16 @@ with tab1:
                 p_ht, p_at, p_id = chosen_preview["home"], chosen_preview["away"], chosen_preview["id"]
                 hs = api_teams.get(p_ht, {"gf": 1.45, "ga": 1.35, "form": 50})
                 as_ = api_teams.get(p_at, {"gf": 1.35, "ga": 1.45, "form": 50})
-                h2h_r, h2h_e, h2h_g = cached_h2h(p_id, p_ht, api_token)
-                prev_res = run_tipster_model({"gf": hs["gf"], "ga": hs["ga"], "xg": hs["gf"], "xga": hs["ga"], "form": hs["form"]}, {"gf": as_["gf"], "ga": as_["ga"], "xg": as_["gf"], "xga": as_["ga"], "form": as_["form"]}, weights, {"h2h_edge": h2h_e, "h_att_out": False, "h_def_out": False, "a_att_out": False, "a_def_out": False, "h_fatigue": False, "a_fatigue": False, "h_must_win": False, "a_must_win": False}, "Home (အိမ်ကွင်း)", "0=50", "2+50")
+                h2h_r, h2h_e, h2h_g, ven_sum = cached_h2h(p_id, p_ht, p_at, api_token)
+
+                h_hm_r = hs.get("HOME", {})
+                a_aw_r = as_.get("AWAY", {})
+                hgf_u = round(h_hm_r["gf"] / h_hm_r["p"], 2) if h_hm_r.get("p", 0) > 0 else hs["gf"]
+                hga_u = round(h_hm_r["ga"] / h_hm_r["p"], 2) if h_hm_r.get("p", 0) > 0 else hs["ga"]
+                agf_u = round(a_aw_r["gf"] / a_aw_r["p"], 2) if a_aw_r.get("p", 0) > 0 else as_["gf"]
+                aga_u = round(a_aw_r["ga"] / a_aw_r["p"], 2) if a_aw_r.get("p", 0) > 0 else as_["ga"]
+
+                prev_res = run_tipster_model({"gf": hgf_u, "ga": hga_u, "xg": hgf_u, "xga": hga_u, "form": hs["form"]}, {"gf": agf_u, "ga": aga_u, "xg": agf_u, "xga": aga_u, "form": as_["form"]}, weights, {"h2h_edge": h2h_e, "h_att_out": False, "h_def_out": False, "a_att_out": False, "a_def_out": False, "h_fatigue": False, "a_fatigue": False, "h_must_win": False, "a_must_win": False}, "Home (အိမ်ကွင်း)", "0=50", "2+50")
 
                 qc1, qc2, qc3, qc4 = st.columns(4)
                 qc1.metric(f"🏠 {p_ht} နိုင်ခြေ", f"{prev_res['ph']}%", f"Form: {hs['form']}%")
@@ -86,9 +124,7 @@ with tab1:
                 qc3.metric(f"✈️ {p_at} နိုင်ခြေ", f"{prev_res['pa']}%", f"Form: {as_['form']}%")
                 qc4.metric("🇲🇲 AI ခန့်မှန်းကြေး", f"{prev_res['ai_fav'].split()[0]} ({prev_res['f_mm']})", f"O/U: {prev_res['f_ou']}")
 
-                if h2h_r:
-                    with st.expander(f"📜 {p_ht} vs {p_at} ထိပ်တိုက်တွေ့ဆုံမှု (H2H) မှတ်တမ်း ({len(h2h_r)} ပွဲ)"):
-                        st.dataframe(pd.DataFrame(h2h_r), use_container_width=True, hide_index=True)
+                render_venue_and_h2h_tables(p_ht, p_at, api_teams, h2h_r, ven_sum)
                 st.info("💡 ဒဏ်ရာရ စာရင်း၊ ပွဲပန်းမှု နှင့် မြန်မာကြေး (ဥပမာ 1-50, 3-50) ကိုယ်တိုင်ထည့်သွင်း နှိုင်းယှဉ်ရန် အပေါ်ဘက်ရှိ **'🎯 ပွဲတစ်ပွဲချင်းစီ Detail Analysis & မြန်မာကြေး'** Tab ကို နှိပ်ပါ။")
         else:
             st.info("ရွေးချယ်ထားသော နေ့ရက်အတွက် ပွဲစဉ် မရှိပါ။")
@@ -98,63 +134,3 @@ with tab1:
 with tab2:
     def_h, def_a, match_id = "Arsenal", "Chelsea", None
     if up_matches:
-        labels = [m["label"] for m in up_matches]
-        saved_lbl = st.session_state.get("selected_match_label", labels[0])
-        default_idx = labels.index(saved_lbl) if saved_lbl in labels else 0
-        sel_m = st.selectbox("🎯 အသေးစိတ် ခွဲခြမ်းစိတ်ဖြာမည့် ပွဲစဉ်ရွေးချယ်ပါ", labels, index=default_idx)
-        chosen = next((m for m in up_matches if m["label"] == sel_m), up_matches[0])
-        def_h, def_a, match_id = chosen["home"], chosen["away"], chosen["id"]
-
-    t_list = sorted(list(api_teams.keys()))
-    st.divider()
-    ch, ca = st.columns(2)
-    with ch:
-        st.subheader("🏠 အိမ်ကွင်းအသင်း (Home Team)")
-        if t_list:
-            hn = st.selectbox("Home Team", t_list, index=t_list.index(def_h) if def_h in t_list else 0, key=f"hs_{l_code}_{def_h}")
-            dgf, dga, dfm = api_teams[hn]["gf"], api_teams[hn]["ga"], api_teams[hn]["form"]
-        else:
-            hn = st.text_input("Home Team", def_h)
-            dgf, dga, dfm = 1.80, 1.10, 65
-        hgf = st.number_input("သွင်းဂိုးပျမ်းမျှ", 0.0, 5.0, float(dgf), 0.05, key=f"hgf_{hn}")
-        hga = st.number_input("ပေးဂိုးပျမ်းမျှ", 0.0, 5.0, float(dga), 0.05, key=f"hga_{hn}")
-        hxg = st.number_input("Home xG (Optional)", 0.0, 5.0, float(dgf), 0.05, key=f"hxg_{hn}")
-        hxga = st.number_input("Home xGA (Optional)", 0.0, 5.0, float(dga), 0.05, key=f"hxga_{hn}")
-        hfm = st.slider("လက်ရှိခြေစွမ်း (Form %)", 0, 100, int(dfm), key=f"hfm_{hn}")
-
-    with ca:
-        st.subheader("✈️ အဝေးကွင်းအသင်း (Away Team)")
-        if t_list:
-            an = st.selectbox("Away Team", t_list, index=t_list.index(def_a) if def_a in t_list else min(1, len(t_list) - 1), key=f"as_{l_code}_{def_a}")
-            agf_d, aga_d, afm_d = api_teams[an]["gf"], api_teams[an]["ga"], api_teams[an]["form"]
-        else:
-            an = st.text_input("Away Team", def_a)
-            agf_d, aga_d, afm_d = 1.40, 1.30, 55
-        agf = st.number_input("သွင်းဂိုးပျမ်းမျှ", 0.0, 5.0, float(agf_d), 0.05, key=f"agf_{an}")
-        aga = st.number_input("ပေးဂိုးပျမ်းမျှ", 0.0, 5.0, float(aga_d), 0.05, key=f"aga_{an}")
-        axg = st.number_input("Away xG (Optional)", 0.0, 5.0, float(agf_d), 0.05, key=f"axg_{an}")
-        axga = st.number_input("Away xGA (Optional)", 0.0, 5.0, float(aga_d), 0.05, key=f"axga_{an}")
-        afm = st.slider("လက်ရှိခြေစွမ်း (Form %)", 0, 100, int(afm_d), key=f"afm_{an}")
-
-    h2h_recs, auto_h2h_edge, avg_h2h_g = cached_h2h(match_id, hn, api_token)
-    with st.expander(f"📜 Head-to-Head (ထိပ်တိုက်တွေ့ဆုံမှု မှတ်တမ်း): {hn} vs {an}", expanded=bool(h2h_recs)):
-        if h2h_recs:
-            st.write(f"နောက်ဆုံး **{len(h2h_recs)}** ပွဲ တွေ့ဆုံမှုတွင် ပျမ်းမျှသွင်းဂိုး: **{avg_h2h_g} ဂိုး** | အိမ်ရှင် H2H အားသာချက်: **{auto_h2h_edge:+d}%**")
-            st.dataframe(pd.DataFrame(h2h_recs), use_container_width=True, hide_index=True)
-        else:
-            st.caption("API မှ H2H မှတ်တမ်း မရရှိသေးပါ (အောက်ပါ Slider တွင် ကိုယ်တိုင်ချိန်ညှိနိုင်ပါသည်)။")
-        h2h_edge = st.slider("H2H အားသာချက် ချိန်ညှိရန် (-50% Away to +50% Home)", -50, 50, int(auto_h2h_edge), key=f"h2h_{hn}_{an}")
-
-    st.subheader("📋 Pre-Match Data Analysis (ပွဲကြို အခြေအနေများ)")
-    pm1, pm2, pm3, pm4 = st.columns(4)
-    h_att_out = pm1.checkbox(f"{hn}: တိုက်စစ်မှူး ဒဏ်ရာရ (-15%)", key=f"hatt_{hn}")
-    h_def_out = pm1.checkbox(f"{hn}: ခံစစ်မှူး ဒဏ်ရာရ (+15% Opp)", key=f"hdef_{hn}")
-    a_att_out = pm2.checkbox(f"{an}: တိုက်စစ်မှူး ဒဏ်ရာရ (-15%)", key=f"aatt_{an}")
-    a_def_out = pm2.checkbox(f"{an}: ခံစစ်မှူး ဒဏ်ရာရ (+15% Opp)", key=f"adef_{an}")
-    h_fatigue = pm3.checkbox(f"{hn}: ပွဲပန်းနေမှု ရှိ (-8%)", key=f"hfat_{hn}")
-    a_fatigue = pm3.checkbox(f"{an}: ပွဲပန်းနေမှု ရှိ (-8%)", key=f"afat_{an}")
-    h_must = pm4.checkbox(f"{hn}: မဖြစ်မနေ နိုင်ရမည့်ပွဲ (+8%)", key=f"hmust_{hn}")
-    a_must = pm4.checkbox(f"{an}: မဖြစ်မနေ နိုင်ရမည့်ပွဲ (+8%)", key=f"amust_{an}")
-
-    st.subheader("🇲🇲 မြန်မာကြေး (Myanmar Body & Goal Total) ထည့်သွင်းပါ")
-    mc1, mc2, mc3 = st.columns(3)
