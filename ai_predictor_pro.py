@@ -27,8 +27,7 @@ def cached_h2h(mid, hname, aname, token):
 
 def render_venue_and_h2h_tables(hn, an, api_teams, h2h_r, ven_sum):
     st.markdown("#### 📊 ကန်ပြီးသမျှ ပွဲစဉ်များ၏ အိမ်ကွင်း / အဝေးကွင်း ရလဒ်နှင့် ရမှတ်ဇယား")
-    h_info = api_teams.get(hn, {})
-    a_info = api_teams.get(an, {})
+    h_info, a_info = api_teams.get(hn, {}), api_teams.get(an, {})
     h_tot = h_info.get("TOTAL", {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0})
     h_hm = h_info.get("HOME", {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0})
     h_aw = h_info.get("AWAY", {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0})
@@ -100,8 +99,7 @@ with tab1:
                 hs = api_teams.get(p_ht, {"gf": 1.45, "ga": 1.35, "form": 50})
                 as_ = api_teams.get(p_at, {"gf": 1.35, "ga": 1.45, "form": 50})
                 h2h_r, h2h_e, h2h_g, ven_sum = cached_h2h(p_id, p_ht, p_at, api_token)
-                h_hm_r = hs.get("HOME", {})
-                a_aw_r = as_.get("AWAY", {})
+                h_hm_r, a_aw_r = hs.get("HOME", {}), as_.get("AWAY", {})
                 hgf_u = round(h_hm_r["gf"] / h_hm_r["p"], 2) if h_hm_r.get("p", 0) > 0 else hs["gf"]
                 hga_u = round(h_hm_r["ga"] / h_hm_r["p"], 2) if h_hm_r.get("p", 0) > 0 else hs["ga"]
                 agf_u = round(a_aw_r["gf"] / a_aw_r["p"], 2) if a_aw_r.get("p", 0) > 0 else as_["gf"]
@@ -123,3 +121,4 @@ with tab1:
 with tab2:
     def_h, def_a, match_id = "Arsenal", "Chelsea", None
     if up_matches:
+        labels = [m["label"] for m in up_matches]
