@@ -69,7 +69,7 @@ def to_mm_time(utc_str):
     except Exception:
         return utc_str[:10], utc_str[11:16]
 
-def _empty_team():
+def empty_team():
     return {
         "gf": 1.4, "ga": 1.3, "form": 50, "pos": 10,
         "TOTAL": {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0},
@@ -90,7 +90,7 @@ def fetch_league_pack(lcode, token):
                 if g.get("type") == "TOTAL":
                     for r in g.get("table", []):
                         nm, pl = r["team"]["name"], r.get("playedGames", 0)
-                        stats.setdefault(nm, _empty_team())
+                        stats.setdefault(nm, empty_team())
                         stats[nm]["TOTAL"] = {
                             "p": pl, "w": r.get("won", 0), "d": r.get("draw", 0),
                             "l": r.get("lost", 0), "gf": r.get("goalsFor", 0),
@@ -113,8 +113,8 @@ def fetch_league_pack(lcode, token):
             for m in r2.json().get("matches", []):
                 st_m = m.get("status")
                 ht, at = m["homeTeam"]["name"], m["awayTeam"]["name"]
-                stats.setdefault(ht, _empty_team())
-                stats.setdefault(at, _empty_team())
+                stats.setdefault(ht, empty_team())
+                stats.setdefault(at, empty_team())
                 if st_m == "FINISHED":
                     sc = m.get("score", {}).get("fullTime", {})
                     hg, ag = sc.get("home"), sc.get("away")
@@ -249,4 +249,4 @@ def run_tipster_model(hd, ad, w, pm, fav_side, hdp_s, ou_s):
     pa = np.sum(np.triu(mat, 1)) * 100
     o25 = sum(mat[i, j] for i in range(9) for j in range(9) if i + j > 2.5) * 100
     u25 = 100.0 - o25
-    fp, dp, op, up = eval_mm(mat, fav_side, hdp_s, ou_s) 
+    fp, dp, op, up = eval_mm(mat, fav_side, hdp_s, ou_s)
