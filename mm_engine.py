@@ -142,10 +142,19 @@ def run_tipster_model(hd, ad, w, pm, fav_side, hdp_s, ou_s):
             mat[i, j] = poisson.pmf(i, lh) * poisson.pmf(j, la) * dc
     mat /= np.sum(mat)
     ph, pd_p, pa = np.sum(np.tril(mat, -1))*100, np.sum(np.diag(mat))*100, np.sum(np.triu(mat, 1))*100
+    o25 = sum(mat[i, j] for i in range(9) for j in range(9) if i + j > 2.5) * 100
+    u25 = 100.0 - o25
     fp, dp, op, up = eval_mm(mat, fav_side, hdp_s, ou_s)
     scores = [f"{divmod(idx, 9)[0]}-{divmod(idx, 9)[1]}" for idx in np.argsort(mat.ravel())[::-1][:3]]
     conf = min(int(round(55 + max(abs(fp-50), abs(op-50), abs(ph-pa)/2)*1.4)), 95)
-    return {"lh": round(lh, 2), "la": round(la, 2), "tot": round(lh+la, 2), "ph": round(ph, 1), "pd": round(pd_p, 1), "pa": round(pa, 1), "ai_fav": "Home (အိမ်ကွင်း)" if lh>=la else "Away (အဝေးကွင်း)", "f_mm": fmt_mm(lh-la), "f_ou": fmt_mm(lh+la), "fp": fp, "dp": dp, "op": op, "up": up, "scores": scores, "conf": conf}
+    return {
+        "lh": round(lh, 2), "la": round(la, 2), "tot": round(lh+la, 2),
+        "ph": round(ph, 1), "pd": round(pd_p, 1), "pa": round(pa, 1),
+        "o25": round(o25, 1), "u25": round(u25, 1),
+        "ai_fav": "Home (အိမ်ကွင်း)" if lh>=la else "Away (အဝေးကွင်း)",
+        "f_mm": fmt_mm(lh-la), "f_ou": fmt_mm(lh+la),
+        "fp": fp, "dp": dp, "op": op, "up": up, "scores": scores, "conf": conf
+    }
 
 def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
     rows = []
@@ -154,21 +163,11 @@ def scan_matches_by_date(matches, stats, weights, target_date="ALL"):
         if target_date != "ALL" and m["date"] != target_date:
             continue
         ht, at = m["home"], m["away"]
-        hs = stats.get(ht, {"gf": 1.45, "ga": 1.35, "form": 50, "pos": 10})
-        as_ = stats.get(at, {"gf": 1.35, "ga": 1.45, "form": 50, "pos": 10})
+        hs, as_ = stats.get(ht, {"gf": 1.45, "ga": 1.35, "form": 50, "pos": 10}), stats.get(at, {"gf": 1.35, "ga": 1.45, "form": 50, "pos": 10})
         hm, aw = hs.get("HOME", {}), as_.get("AWAY", {})
-        hgf = round(hm["gf"] / hm["p"], 2) if hm.get("p", 0) > 0 else hs["gf"]
-        hga = round(hm["ga"] / hm["p"], 2) if hm.get("p", 0) > 0 else hs["ga"]
-        agf = round(aw["gf"] / aw["p"], 2) if aw.get("p", 0) > 0 else as_["gf"]
-        aga = round(aw["ga"] / aw["p"], 2) if aw.get("p", 0) > 0 else as_["ga"]
+        hgf = round(hm["gf"]/hm["p"], 2) if hm.get("p", 0) > 0 else hs["gf"]
+        hga = round(hm["ga"]/hm["p"], 2) if hm.get("p", 0) > 0 else hs["ga"]
+        agf = round(aw["gf"]/aw["p"], 2) if aw.get("p", 0) > 0 else as_["gf"]
+        aga = round(aw["ga"]/aw["p"], 2) if aw.get("p", 0) > 0 else as_["ga"]
         res = run_tipster_model({"gf": hgf, "ga": hga, "xg": hgf, "xga": hga, "form": hs["form"]}, {"gf": agf, "ga": aga, "xg": agf, "xga": aga, "form": as_["form"]}, weights, d_pre, "Home (အိမ်ကွင်း)", "0=50", "2+50")
         if res["ph"] >= res["pa"]:
-            wt, wp, pg, fv = f"🏠 {ht}", res["ph"], max(0, as_.get("pos", 10) - hs.get("pos", 10)), hs["form"]
-        else:
-            wt, wp, pg, fv = f"✈️ {at}", res["pa"], max(0, hs.get("pos", 10) - as_.get("pos", 10)), as_["form"]
-        ph_score = min(int(round(wp * 0.55 + fv * 0.25 + pg * 1.3)), 99)
-        hb = f"🔥 အလွန်များ ({ph_score}%)" if ph_score >= 75 else (f"⚡ များသည် ({ph_score}%)" if ph_score >= 60 else f"⚖️ ပုံမှန် ({ph_score}%)")
-        rows.append({"label": m["label"], "ရက်စွဲ (MMT)": m["date"], "အချိန်": m["time"], "ပွဲစဉ်": f"{ht} vs {at}", "နိုင်ခြေအမြင့်ဆုံးအသင်း": wt, "အနိုင်ရနိုင်ခြေ (%)": wp, "ထိုးသားအများဆုံး အခြေအနေ": hb, "public_score": ph_score, "AI ခန့်မှန်းကြေး": f"{res['ai_fav'].split()[0]} ({res['f_mm']})", "ဂိုးပေါ်/အောက်": f"O/U {res['f_ou']} ({res['tot']} ဂိုး)", "ဖြစ်နိုင်ခြေရလဒ်": ", ".join(res["scores"])})
-    rows.sort(key=lambda x: x["အနိုင်ရနိုင်ခြေ (%)"], reverse=True)
-    return rows
-
