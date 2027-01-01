@@ -88,8 +88,19 @@ with tab1:
             ranked_rows.sort(key=lambda x: x["public_score"], reverse=True)
         if ranked_rows:
             df_rank = pd.DataFrame(ranked_rows)
-            display_cols = ["ရက်စွဲ (MMT)", "အချိန်", "ပွဲစဉ်", "နိုင်ခြေအမြင့်ဆုံးအသင်း", "အနိုင်ရနိုင်ခြေ (%)", "ထိုးသားအများဆုံး အခြေအနေ", "AI ခန့်မှန်းကြေး", "ဂိုးပေါ်/အောက်", "ဖြစ်နိုင်ခြေရလဒ်"]
-            st.dataframe(df_rank[display_cols], use_container_width=True, hide_index=True, column_config={"အနိုင်ရနိုင်ခြေ (%)": st.column_config.ProgressColumn("အနိုင်ရနိုင်ခြေ (%)", format="%.1f%%", min_value=0, max_value=100)})
+            display_cols = [
+                "ရက်စွဲ (MMT)", "အချိန်", "ပွဲစဉ်", "နိုင်ခြေအမြင့်ဆုံးအသင်း",
+                "အနိုင်ရနိုင်ခြေ (%)", "ထိုးသားအများဆုံး အခြေအနေ",
+                "AI ခန့်မှန်းကြေး", "ဂိုးပေါ်/အောက်", "AI အသေချာဆုံး ရွေးချယ်မှု"
+            ]
+            st.dataframe(
+                df_rank[display_cols],
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "အနိုင်ရနိုင်ခြေ (%)": st.column_config.ProgressColumn("အနိုင်ရနိုင်ခြေ (%)", format="%.1f%%", min_value=0, max_value=100)
+                }
+            )
             st.divider()
             st.markdown("### 🔍 ဇယားထဲမှ ပွဲတစ်ပွဲချင်းစီကို ရွေးချယ်၍ အသေးစိတ် (Detail Analysis) ကြည့်ရန်")
             pick_from_table = st.selectbox("အသေးစိတ် ကြည့်ရှုလိုသည့် ပွဲစဉ်ကို ရွေးချယ်ပါ", [r["label"] for r in ranked_rows], key="table_detail_picker")
@@ -107,9 +118,11 @@ with tab1:
                 agf_u = round(a_aw_r["gf"] / a_aw_r["p"], 2) if a_aw_r.get("p", 0) > 0 else as_["gf"]
                 aga_u = round(a_aw_r["ga"] / a_aw_r["p"], 2) if a_aw_r.get("p", 0) > 0 else as_["ga"]
                 prev_res = run_tipster_model({"gf": hgf_u, "ga": hga_u, "xg": hgf_u, "xga": hga_u, "form": hs["form"]}, {"gf": agf_u, "ga": aga_u, "xg": agf_u, "xga": aga_u, "form": as_["form"]}, weights, {"h2h_edge": h2h_e, "h_att_out": False, "h_def_out": False, "a_att_out": False, "a_def_out": False, "h_fatigue": False, "a_fatigue": False, "h_must_win": False, "a_must_win": False}, "Home (အိမ်ကွင်း)", "0=50", "2+50")
+                
+                ou_p_txt = f"Over 2.5 ({prev_res['o25']}%)" if prev_res["o25"] >= prev_res["u25"] else f"Under 2.5 ({prev_res['u25']}%)"
                 qc1, qc2, qc3, qc4 = st.columns(4)
                 qc1.metric(f"🏠 {p_ht} နိုင်ခြေ", f"{prev_res['ph']}%", f"Form: {hs['form']}%")
-                qc2.metric("🤝 သရေကျနိုင်ခြေ", f"{prev_res['pd']}%", f"Top Score: {', '.join(prev_res['scores'])}")
+                qc2.metric("📊 Goal O/U 2.5", ou_p_txt, f"သရေ: {prev_res['pd']}%")
                 qc3.metric(f"✈️ {p_at} နိုင်ခြေ", f"{prev_res['pa']}%", f"Form: {as_['form']}%")
                 qc4.metric("🇲🇲 AI ခန့်မှန်းကြေး", f"{prev_res['ai_fav'].split()[0]} ({prev_res['f_mm']})", f"O/U: {prev_res['f_ou']}")
                 render_venue_and_h2h_tables(p_ht, p_at, api_teams, h2h_r, ven_sum)
@@ -117,10 +130,3 @@ with tab1:
         else:
             st.info("ရွေးချယ်ထားသော နေ့ရက်အတွက် ပွဲစဉ် မရှိပါ။")
     else:
-        st.info("API မှ ပွဲစဉ်ဇယား မရရှိသေးပါ (သို့မဟုတ်) Manual Input ကို ရွေးချယ်ထားပါ။")
-
-with tab2:
-    def_h, def_a, match_id = "Arsenal", "Chelsea", None
-    if up_matches:
-        labels = [m["label"] for m in up_matches]
-        saved_lbl = st.session_state.get("selected_match_label", labels[0])
