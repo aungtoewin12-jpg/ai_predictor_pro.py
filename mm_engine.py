@@ -249,4 +249,4 @@ def run_tipster_model(hd, ad, w, pm, fav_side, hdp_s, ou_s):
     pa = np.sum(np.triu(mat, 1)) * 100
     o25 = sum(mat[i, j] for i in range(9) for j in range(9) if i + j > 2.5) * 100
     u25 = 100.0 - o25
-    fp, dp, op, up = eval_mm(mat, fav_side, hdp_s, ou_s)
+    fp, dp, op, up = eval_mm(mat, fav_side, hdp_s, ou_s) 
