@@ -195,3 +195,12 @@ with tab2:
         "ဧည့်သည် အနီကတ်ထိ",
         "စောစီးစွာ ပင်နယ်တီ / ကိုယ့်ဂိုးကိုယ်သွင်း"
     ])
+    if st.button("🔎 Error Analysis ပြုလုပ်မည်", type="primary"):
+        if rc != "ပုံမှန်အတိုင်း ပြီးဆုံး":
+            st.warning(f"External Anomaly ({rc}): ပွဲအတွင်း မမျှော်လင့်သော ဖြစ်ရပ်ကြောင့် ရလဒ်ပြောင်းလဲခြင်း ဖြစ်ပါသည်။ Sidebar ရှိ မော်ဒယ် Parameter များကို ပြင်ရန် မလိုအပ်ပါ။")
+        elif abs(agh - axh) > 1.0 or abs(aga_m - axa) > 1.0:
+            st.info("Finishing Luck / Variance: ဂိုးသွင်းကံခေမှု (သို့) အဆုံးသတ် သေချာမှုကြောင့် ရလဒ်ကွာဟခြင်း ဖြစ်သည်။ xG Weight ကို ဆက်လက်အသုံးပြုနိုင်ပါသည်။")
+        elif abs(pxh - axh) > 0.75 or abs(pxa - axa) > 0.75:
+            st.error("Structural Model Error: ခန့်မှန်းဂိုးနှင့် တကယ့်စွမ်းဆောင်ရည် ကွာဟနေပါသဖြင့် ဘယ်ဘက် Sidebar ရှိ Recent Form Weight သို့မဟုတ် Head-to-Head Weight ကို တိုးမြှင့်ချိန်ညှိပါ။")
+        else:
+            st.success("✅ Accurate Tipster Model: AI ခန့်မှန်းချက်နှင့် တကယ့်ပွဲရလဒ် တစ်ထပ်တည်းနီးပါး ကိုက်ညီမှု ရှိပါသည်။")
