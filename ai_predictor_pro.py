@@ -26,7 +26,6 @@ def cached_h2h(mid, hname, aname, token):
     return fetch_h2h_history(mid, hname, aname, token)
 
 def render_venue_and_h2h_tables(hn, an, api_teams, h2h_r, ven_sum):
-    """အိမ်ကွင်း/အဝေးကွင်း စုစုပေါင်းသွင်းဂိုး/ပေးဂိုး/ရမှတ် နှင့် H2H ဇယားများ ပြသခြင်း"""
     st.markdown("#### 📊 ကန်ပြီးသမျှ ပွဲစဉ်များ၏ အိမ်ကွင်း / အဝေးကွင်း ရလဒ်နှင့် ရမှတ်ဇယား")
     h_info = api_teams.get(hn, {})
     a_info = api_teams.get(an, {})
@@ -134,3 +133,5 @@ with tab1:
 with tab2:
     def_h, def_a, match_id = "Arsenal", "Chelsea", None
     if up_matches:
+        labels = [m["label"] for m in up_matches]
+        saved_lbl = st.session_state.get("selected_match_label", labels[0])
